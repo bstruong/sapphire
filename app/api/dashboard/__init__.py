@@ -22,7 +22,6 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from app.api.dashboard.budget import _render_budget_html
 from app.api.dashboard.budget import router as budget_router
 from app.api.dashboard.overview import (
     _overview_accounts,
@@ -33,7 +32,6 @@ from app.api.dashboard.overview import (
     router as overview_router,
 )
 from app.api.dashboard.shared import _require_htmx, env
-from app.budget.envelopes import assign_to_envelope
 from app.db.connection import get_db_connection
 from app.db.repository import (
     get_canonical_statement,
@@ -45,7 +43,7 @@ from app.db.repository import (
     list_statement_years,
 )
 from app.mcp.cloud_tools import CloudToolError, get_financial_summary
-from app.models.exceptions import AssignExceedsAvailableError, TokenError
+from app.models.exceptions import TokenError
 from app.pipeline.ingest_service import (
     MAX_BATCH_FILES,
     BatchItemResult,
@@ -59,7 +57,6 @@ from app.presentation.liquidity import (
     liquidity_class_for_domain,
     liquidity_label,
 )
-from app.presentation.usd_parse import parse_usd_form_to_cents
 from app.spend.categories import (
     clear_manual_label,
     get_labels_by_transaction_ids,
@@ -483,68 +480,6 @@ def serve_dashboard() -> HTMLResponse:
     """Serve the main HTMX dashboard with account overview prepopulated."""
     logger.info("Dashboard page requested", extra={"surface": "account_overview"})
     return HTMLResponse(content=_render_dashboard())
-
-
-@dashboard_api.post(
-    "/budget/assign",
-    response_class=HTMLResponse,
-    responses={400: {"description": "Over-assign, invalid amount, or missing HTMX"}},
-)
-async def post_budget_assign(
-    request: Request,
-    envelope_id: Annotated[str, Form()],
-    amount_usd: Annotated[str, Form()],
-) -> HTMLResponse:
-    """Assign USD form amount into an envelope; return Budget fragment."""
-    _require_htmx(request)
-
-    try:
-        parsed_id = UUID(envelope_id.strip())
-        amount_cents = parse_usd_form_to_cents(amount_usd)
-    except (TokenError, ValueError) as exc:
-        logger.warning(
-            "Budget assign rejected invalid input",
-            extra={"error_type": type(exc).__name__},
-        )
-        return HTMLResponse(
-            content=_render_budget_html(
-                error_code="INVALID_AMOUNT",
-                error_detail="Amount must be positive USD (e.g. 50 or 50.00).",
-            ),
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-
-    try:
-        with get_db_connection() as conn:
-            assign_to_envelope(
-                conn,
-                envelope_id=parsed_id,
-                amount_cents=amount_cents,
-            )
-    except AssignExceedsAvailableError:
-        logger.warning(
-            "Budget assign exceeded Ready to Assign",
-            extra={"envelope_id": str(parsed_id)},
-        )
-        return HTMLResponse(
-            content=_render_budget_html(
-                error_code="ASSIGN_EXCEEDS_AVAILABLE",
-                error_detail="Assign amount exceeds Ready to Assign. No silent clamp.",
-            ),
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-    except TokenError as exc:
-        code = (
-            "ENVELOPE_NOT_FOUND"
-            if "ENVELOPE_NOT_FOUND" in str(exc)
-            else "INVALID_AMOUNT"
-        )
-        return HTMLResponse(
-            content=_render_budget_html(error_code=code, error_detail=str(exc)),
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-
-    return HTMLResponse(content=_render_budget_html())
 
 
 @dashboard_api.get(
