@@ -21,6 +21,10 @@ from app.spend.categories import (
     get_labels_by_transaction_ids,
     list_spend_categories,
 )
+from app.spend.suggest import (
+    month_scope_counts,
+    statement_scope_counts,
+)
 
 
 def _ledger_block(
@@ -170,3 +174,52 @@ def _optional_pie_year_month(
     if not y_raw and not m_raw:
         return None, None
     return _parse_pie_form_year_month(y_raw, m_raw)
+
+
+def _default_suggest_year_month(
+    ledgers: list[dict[str, Any]],
+) -> tuple[int, int]:
+    """Prefer the newest ledger end month; fall back to a fixed dogfood month."""
+    end_dates: list[str] = []
+    for block in ledgers:
+        end = block.get("end_date")
+        if isinstance(end, str) and len(end) >= 7:
+            end_dates.append(end)
+    if end_dates:
+        latest = max(end_dates)
+        return int(latest[0:4]), int(latest[5:7])
+    return 2026, 10
+
+
+def _suggest_context_idle(
+    *,
+    year: int,
+    month: int,
+    statement_id: UUID | None = None,
+    categories: list[Any] | None = None,
+) -> dict[str, Any]:
+    with get_db_connection() as conn:
+        cats = categories if categories is not None else list_spend_categories(conn)
+        if statement_id is not None:
+            unlabeled, opaque, suggestable = statement_scope_counts(
+                conn, statement_id=statement_id
+            )
+        else:
+            unlabeled, opaque, suggestable = month_scope_counts(
+                conn, year=year, month=month
+            )
+    return {
+        "has_run": False,
+        "batch_id": "",
+        "pie_year": year,
+        "pie_month": month,
+        "statement_id": str(statement_id) if statement_id is not None else "",
+        "unlabeled_count": unlabeled,
+        "opaque_count": opaque,
+        "suggestable_count": suggestable,
+        "vault_available": False,
+        "vault_skipped_reason": None,
+        "rule_groups": [],
+        "vault_groups": [],
+        "categories": [{"slug": c.slug, "display_name": c.display_name} for c in cats],
+    }

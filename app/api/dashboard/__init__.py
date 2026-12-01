@@ -24,11 +24,13 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.api.dashboard.budget import router as budget_router
 from app.api.dashboard.ledger import (
+    _default_suggest_year_month,
     _ledger_block,
     _ledger_blocks_for_run,
     _ledger_blocks_recent,
     _optional_pie_year_month,
     _parse_optional_statement_id,
+    _suggest_context_idle,
 )
 from app.api.dashboard.overview import (
     _overview_accounts,
@@ -69,11 +71,9 @@ from app.spend.suggest import (
     accept_all_rule_suggestions,
     accept_suggestion_group,
     load_batch,
-    month_scope_counts,
     reject_all_vault_suggestions,
     reject_suggestion_group,
     run_suggest,
-    statement_scope_counts,
 )
 
 logger = logging.getLogger("app.api.dashboard")
@@ -91,55 +91,6 @@ def _render_dashboard() -> str:
     return env.get_template("dashboard.html").render(
         vault_pane_html=_render_overview_html(),
     )
-
-
-def _default_suggest_year_month(
-    ledgers: list[dict[str, Any]],
-) -> tuple[int, int]:
-    """Prefer the newest ledger end month; fall back to a fixed dogfood month."""
-    end_dates: list[str] = []
-    for block in ledgers:
-        end = block.get("end_date")
-        if isinstance(end, str) and len(end) >= 7:
-            end_dates.append(end)
-    if end_dates:
-        latest = max(end_dates)
-        return int(latest[0:4]), int(latest[5:7])
-    return 2026, 10
-
-
-def _suggest_context_idle(
-    *,
-    year: int,
-    month: int,
-    statement_id: UUID | None = None,
-    categories: list[Any] | None = None,
-) -> dict[str, Any]:
-    with get_db_connection() as conn:
-        cats = categories if categories is not None else list_spend_categories(conn)
-        if statement_id is not None:
-            unlabeled, opaque, suggestable = statement_scope_counts(
-                conn, statement_id=statement_id
-            )
-        else:
-            unlabeled, opaque, suggestable = month_scope_counts(
-                conn, year=year, month=month
-            )
-    return {
-        "has_run": False,
-        "batch_id": "",
-        "pie_year": year,
-        "pie_month": month,
-        "statement_id": str(statement_id) if statement_id is not None else "",
-        "unlabeled_count": unlabeled,
-        "opaque_count": opaque,
-        "suggestable_count": suggestable,
-        "vault_available": False,
-        "vault_skipped_reason": None,
-        "rule_groups": [],
-        "vault_groups": [],
-        "categories": [{"slug": c.slug, "display_name": c.display_name} for c in cats],
-    }
 
 
 def _suggest_context_from_batch(
