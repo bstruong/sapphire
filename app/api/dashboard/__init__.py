@@ -21,8 +21,8 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from app.api.dashboard.shared import _require_htmx, env
 from app.budget.envelopes import (
     assign_to_envelope,
     create_envelope,
@@ -89,16 +89,6 @@ from app.spend.suggest import (
 )
 
 logger = logging.getLogger("app.api.dashboard")
-
-TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
-
-env = Environment(
-    loader=FileSystemLoader(str(TEMPLATES_DIR)),
-    autoescape=select_autoescape(enabled_extensions=["html"]),
-)
-env.filters["usd_cents"] = format_usd_cents
-env.filters["human_label"] = format_snake_label
-
 
 router = APIRouter()
 dashboard_api = APIRouter(prefix="/api/v1/dashboard")
@@ -793,15 +783,6 @@ def _optional_pie_year_month(
     if not y_raw and not m_raw:
         return None, None
     return _parse_pie_form_year_month(y_raw, m_raw)
-
-
-def _require_htmx(request: Request) -> None:
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
 
 
 @router.get("/dashboard", response_class=HTMLResponse)

@@ -66,7 +66,7 @@ Put new work in the existing domain packages — do **not** invent parallel tree
 | Format-only helpers (money display, charts SVG) | `app/presentation/` |
 | Frontier / orchestrator JSON + MCP | `app/routers/`, `app/mcp/` |
 
-**Dual HTTP trees:** `app/api/` is Vault ingest + HTMX dashboard (`routes.py`, `dashboard.py`, `schemas.py`); `app/routers/` is frontier/orchestrator JSON. Both are mounted from `app/api/app.py` — keep that split; do not merge into one MVC-shaped tree.
+**Dual HTTP trees:** `app/api/` is Vault ingest + HTMX dashboard (`routes.py`, `dashboard/`, `schemas.py`); `app/routers/` is frontier/orchestrator JSON. Both are mounted from `app/api/app.py` — keep that split; do not merge into one MVC-shaped tree.
 
 **Skip forced Rails:** Do **not** introduce SQLAlchemy/ORM, `TimestampMixin`, Alembic timestamp migrations, `controllers/`/`views/`/`services/` renames, request-scoped `Depends(Session)` as default UoW, or seven REST actions per resource — keep psycopg + ordered `NNNN_*.sql`, domain packages, and action-oriented HTMX routes.
 

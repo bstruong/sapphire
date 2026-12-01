@@ -112,7 +112,9 @@ def main() -> int:
     check(
         "8. Dashboard documents out-of-mutation-scope",
         "out of mutmut scope"
-        in (root / "app" / "api" / "dashboard.py").read_text(encoding="utf-8"),
+        in (root / "app" / "api" / "dashboard" / "__init__.py").read_text(
+            encoding="utf-8"
+        ),
     )
 
     # Live unit gate: historic HTMX-style stats must fail on no_tests, not classic score alone
