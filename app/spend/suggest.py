@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 
+from app.db.dates import calendar_month_bounds
 from app.models.exceptions import InferenceError, TokenError
 from app.spend.categories import LabelSource, set_spend_label
 from app.spend.rules import match_payee_rule, normalize_payee
@@ -79,12 +80,7 @@ def _month_bounds(year: int, month: int) -> tuple[date, date]:
         raise TokenError(f"Invalid pie_year={year}")
     if month < 1 or month > 12:
         raise TokenError(f"Invalid pie_month={month}")
-    start = date(year, month, 1)
-    if month == 12:
-        end = date(year + 1, 1, 1)
-    else:
-        end = date(year, month + 1, 1)
-    return start, end
+    return calendar_month_bounds(year, month)
 
 
 def _require_batch(conn: psycopg.Connection, batch_id: UUID) -> None:
