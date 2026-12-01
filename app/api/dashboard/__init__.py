@@ -23,6 +23,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, s
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.api.dashboard.budget import _render_budget_html
+from app.api.dashboard.budget import router as budget_router
 from app.api.dashboard.overview import (
     _overview_accounts,
     _overview_history_context,
@@ -32,10 +33,7 @@ from app.api.dashboard.overview import (
     router as overview_router,
 )
 from app.api.dashboard.shared import _require_htmx, env
-from app.budget.envelopes import (
-    assign_to_envelope,
-    create_envelope,
-)
+from app.budget.envelopes import assign_to_envelope
 from app.db.connection import get_db_connection
 from app.db.repository import (
     get_canonical_statement,
@@ -86,6 +84,7 @@ router = APIRouter()
 dashboard_api = APIRouter(prefix="/api/v1/dashboard")
 
 dashboard_api.include_router(overview_router)
+dashboard_api.include_router(budget_router)
 
 
 def _statement_row_dict(account: Any, statement: Any, txn_count: int) -> dict[str, Any]:
@@ -486,24 +485,6 @@ def serve_dashboard() -> HTMLResponse:
     return HTMLResponse(content=_render_dashboard())
 
 
-@dashboard_api.get(
-    "/budget",
-    response_class=HTMLResponse,
-    responses={400: {"description": "Requires HTMX or budget query failed"}},
-)
-async def get_budget(request: Request) -> HTMLResponse:
-    """Return the Budget / envelopes HTML fragment for Pane 2."""
-    _require_htmx(request)
-    logger.info("Dashboard budget pane requested", extra={"surface": "budget"})
-    html = _render_budget_html()
-    status_code = (
-        status.HTTP_400_BAD_REQUEST
-        if "BUDGET_QUERY_FAILED" in html
-        else status.HTTP_200_OK
-    )
-    return HTMLResponse(content=html, status_code=status_code)
-
-
 @dashboard_api.post(
     "/budget/assign",
     response_class=HTMLResponse,
@@ -563,31 +544,6 @@ async def post_budget_assign(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    return HTMLResponse(content=_render_budget_html())
-
-
-@dashboard_api.post(
-    "/budget/envelopes",
-    response_class=HTMLResponse,
-    responses={400: {"description": "Blank name or missing HTMX"}},
-)
-async def post_budget_envelope(
-    request: Request,
-    name: Annotated[str, Form()],
-) -> HTMLResponse:
-    """Create a named envelope (thin prerequisite for assign)."""
-    _require_htmx(request)
-    try:
-        with get_db_connection() as conn:
-            create_envelope(conn, name=name)
-    except TokenError as exc:
-        return HTMLResponse(
-            content=_render_budget_html(
-                error_code="INVALID_ENVELOPE_NAME",
-                error_detail=str(exc),
-            ),
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
     return HTMLResponse(content=_render_budget_html())
 
 
