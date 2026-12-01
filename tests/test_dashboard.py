@@ -136,6 +136,30 @@ class TestStatusEndpoint:
         assert response.status_code == 400
 
 
+class TestRequireHtmxGate:
+    """Fragment handlers share `_require_htmx` (400 without HX-Request)."""
+
+    def test_fragment_endpoints_require_htmx(self, client: TestClient) -> None:
+        probes = [
+            ("get", "/api/v1/dashboard/overview", None),
+            ("get", "/api/v1/dashboard/budget", None),
+            ("get", "/api/v1/dashboard/statements", None),
+            ("post", "/api/v1/dashboard/analyze", {"question": "balances"}),
+        ]
+        for method, path, data in probes:
+            request = getattr(client, method)
+            response = request(path, data=data) if data else request(path)
+            assert response.status_code == 400
+            assert "HTMX" in response.text
+
+    def test_require_htmx_is_single_hx_request_reader(self) -> None:
+        from pathlib import Path
+
+        source = Path("app/api/dashboard.py").read_text(encoding="utf-8")
+        assert source.count('headers.get("HX-Request"') == 1
+        assert source.count("_require_htmx(request)") >= 15
+
+
 # ---------------------------------------------------------------------------
 # Test: Invariant — no PII in responses
 # ---------------------------------------------------------------------------
