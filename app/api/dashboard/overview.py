@@ -2,13 +2,27 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from uuid import UUID
 
 from app.db.connection import get_db_connection
+from app.db.history import (
+    list_account_balance_series,
+    list_available_spend_months,
+    list_category_month_totals,
+    list_liquid_closing_by_period,
+    list_spend_category_month_totals,
+)
 from app.db.repository import list_recent_statements
 from app.models.exceptions import TokenError
+from app.presentation.history_charts import (
+    render_balance_history_svg,
+    render_category_history_svg,
+    render_spend_category_pie_svg,
+)
 from app.presentation.liquidity import liquidity_class_for_domain, liquidity_label
+from app.presentation.money_format import format_usd_cents
 
 
 def _overview_accounts(*, limit: int = 50) -> list[dict[str, Any]]:
@@ -78,3 +92,139 @@ def _parse_pie_year_month(
     latest = available[-1]
     y_str, m_str = latest.split("-", 1)
     return int(y_str), int(m_str)
+
+
+def _overview_history_context(
+    *,
+    pie_year: int | None = None,
+    pie_month: int | None = None,
+) -> dict[str, Any]:
+    """Build History section context (SVGs or loud empty codes)."""
+    with get_db_connection() as conn:
+        liquid_series = list_liquid_closing_by_period(conn)
+        account_series = list_account_balance_series(conn)
+        category_months = list_category_month_totals(conn)
+        available_months = list_available_spend_months(conn)
+        selected = _parse_pie_year_month(
+            year=pie_year, month=pie_month, available=available_months
+        )
+        pie_slices = (
+            list_spend_category_month_totals(conn, year=selected[0], month=selected[1])
+            if selected is not None
+            else []
+        )
+
+    balance_svg: str | None = None
+    balance_empty_code: str | None = None
+    if len(liquid_series) >= 2:
+        balance_svg = render_balance_history_svg(
+            liquid_series, account_series=account_series
+        )
+    else:
+        balance_empty_code = "HISTORY_BALANCE_INSUFFICIENT"
+
+    category_svg: str | None = None
+    category_empty_code: str | None = None
+    if category_months:
+        category_svg = render_category_history_svg(category_months)
+    else:
+        category_empty_code = "HISTORY_CATEGORY_EMPTY"
+
+    pie_svg: str | None = None
+    pie_empty_code: str | None = None
+    pie_legend: list[dict[str, Any]] = []
+    pie_total_cents = 0
+    pie_label = ""
+    pie_year_out: int | None = None
+    pie_month_out: int | None = None
+    if selected is None:
+        pie_empty_code = "HISTORY_SPEND_CATEGORY_EMPTY"
+    elif not pie_slices:
+        pie_year_out, pie_month_out = selected
+        pie_empty_code = "HISTORY_SPEND_CATEGORY_EMPTY"
+        pie_label = f"{pie_year_out:04d}-{pie_month_out:02d}"
+    else:
+        pie_year_out, pie_month_out = selected
+        pie_svg = render_spend_category_pie_svg(
+            pie_slices, year=pie_year_out, month=pie_month_out
+        )
+        pie_total_cents = sum(s.spend_cents for s in pie_slices)
+        month_names = (
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        )
+        pie_label = f"{month_names[pie_month_out - 1]} {pie_year_out}"
+        for slice_ in pie_slices:
+            pct = slice_.spend_cents * 100 // pie_total_cents if pie_total_cents else 0
+            pie_legend.append(
+                {
+                    "slug": slice_.slug,
+                    "name": slice_.display_name,
+                    "cents": slice_.spend_cents,
+                    "usd": format_usd_cents(slice_.spend_cents),
+                    "pct": pct,
+                    "color": slice_.color,
+                    "uncategorized": slice_.slug == "uncategorized",
+                }
+            )
+
+    # Prev/next month keys among available spend months.
+    pie_prev: str | None = None
+    pie_next: str | None = None
+    if selected is not None and available_months:
+        key = f"{selected[0]:04d}-{selected[1]:02d}"
+        if key in available_months:
+            idx = available_months.index(key)
+            if idx > 0:
+                pie_prev = available_months[idx - 1]
+            if idx < len(available_months) - 1:
+                pie_next = available_months[idx + 1]
+
+    available_set = set(available_months)
+    year_min = int(available_months[0][:4]) if available_months else None
+    year_max = int(available_months[-1][:4]) if available_months else None
+
+    logging.getLogger("app.api.dashboard.overview").info(
+        "Dashboard overview history prepared",
+        extra={
+            "liquid_periods": len(liquid_series),
+            "category_months": len(category_months),
+            "balance_ready": balance_svg is not None,
+            "category_ready": category_svg is not None,
+            "pie_ready": pie_svg is not None,
+            "pie_months": len(available_months),
+        },
+    )
+    return {
+        "balance_svg": balance_svg,
+        "balance_empty_code": balance_empty_code,
+        "category_svg": category_svg,
+        "category_empty_code": category_empty_code,
+        "account_series_labels": [
+            f"{s.institution} {s.account_mask}" for s in account_series
+        ],
+        "pie_svg": pie_svg,
+        "pie_empty_code": pie_empty_code,
+        "pie_legend": pie_legend,
+        "pie_total_cents": pie_total_cents,
+        "pie_total_usd": format_usd_cents(pie_total_cents) if pie_total_cents else "",
+        "pie_label": pie_label,
+        "pie_year": pie_year_out,
+        "pie_month": pie_month_out,
+        "pie_prev": pie_prev,
+        "pie_next": pie_next,
+        "pie_available_months": available_months,
+        "pie_available_set": available_set,
+        "pie_year_min": year_min,
+        "pie_year_max": year_max,
+    }
