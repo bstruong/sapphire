@@ -34,7 +34,9 @@ from app.api.dashboard.overview import (
 from app.api.dashboard.shared import _require_htmx, env
 from app.api.dashboard.statements import (
     _render_statement_history_html,
-    _render_statements_html,
+)
+from app.api.dashboard.statements import (
+    router as statements_router,
 )
 from app.db.connection import get_db_connection
 from app.db.repository import (
@@ -82,6 +84,7 @@ dashboard_api = APIRouter(prefix="/api/v1/dashboard")
 
 dashboard_api.include_router(overview_router)
 dashboard_api.include_router(budget_router)
+dashboard_api.include_router(statements_router)
 
 
 def _render_dashboard() -> str:
@@ -381,24 +384,6 @@ def serve_dashboard() -> HTMLResponse:
 
 
 @dashboard_api.get(
-    "/statements",
-    response_class=HTMLResponse,
-    responses={400: {"description": "Requires HTMX or statements query failed"}},
-)
-async def get_statements(request: Request) -> HTMLResponse:
-    """Return the Statements view (upload form + recent statements)."""
-    _require_htmx(request)
-    logger.info("Dashboard statements view requested", extra={"surface": "statements"})
-    html = _render_statements_html()
-    status_code = (
-        status.HTTP_400_BAD_REQUEST
-        if "STATEMENTS_QUERY_FAILED" in html
-        else status.HTTP_200_OK
-    )
-    return HTMLResponse(content=html, status_code=status_code)
-
-
-@dashboard_api.get(
     "/statements/history",
     response_class=HTMLResponse,
     responses={
@@ -463,18 +448,6 @@ async def get_statement_history(
         else status.HTTP_200_OK
     )
     return HTMLResponse(content=html, status_code=status_code)
-
-
-@dashboard_api.get(
-    "/audit",
-    response_class=HTMLResponse,
-    responses={400: {"description": "Requires HTMX request"}},
-)
-async def get_audit(request: Request) -> HTMLResponse:
-    """Return the Audit view (ledger refresh + frontier verification forms)."""
-    _require_htmx(request)
-    logger.info("Dashboard audit view requested", extra={"surface": "audit"})
-    return HTMLResponse(content=env.get_template("audit.html").render())
 
 
 @dashboard_api.get(
