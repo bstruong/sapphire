@@ -1,4 +1,4 @@
-"""Statements HTMX helpers + render. Routes follow in later Bet 4.4 slices."""
+"""Statements + audit-shell HTMX surface (history route follows in next slice)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,10 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from app.api.dashboard.shared import env
+from fastapi import APIRouter, Request, status
+from fastapi.responses import HTMLResponse
+
+from app.api.dashboard.shared import _require_htmx, env
 from app.db.connection import get_db_connection
 from app.db.repository import (
     list_accounts_with_statements,
@@ -17,6 +20,8 @@ from app.db.repository import (
 from app.presentation.label_format import format_snake_label
 
 logger = logging.getLogger("app.api.dashboard.statements")
+
+router = APIRouter()
 
 
 def _statement_row_dict(account: Any, statement: Any, txn_count: int) -> dict[str, Any]:
@@ -119,3 +124,33 @@ def _render_statement_history_html(
         selected_year=str(year) if year is not None else "all",
         has_any_statements=bool(accounts),
     )
+
+
+@router.get(
+    "/statements",
+    response_class=HTMLResponse,
+    responses={400: {"description": "Requires HTMX or statements query failed"}},
+)
+async def get_statements(request: Request) -> HTMLResponse:
+    """Return the Statements view (upload form + recent statements)."""
+    _require_htmx(request)
+    logger.info("Dashboard statements view requested", extra={"surface": "statements"})
+    html = _render_statements_html()
+    status_code = (
+        status.HTTP_400_BAD_REQUEST
+        if "STATEMENTS_QUERY_FAILED" in html
+        else status.HTTP_200_OK
+    )
+    return HTMLResponse(content=html, status_code=status_code)
+
+
+@router.get(
+    "/audit",
+    response_class=HTMLResponse,
+    responses={400: {"description": "Requires HTMX request"}},
+)
+async def get_audit(request: Request) -> HTMLResponse:
+    """Return the Audit view (ledger refresh + frontier verification forms)."""
+    _require_htmx(request)
+    logger.info("Dashboard audit view requested", extra={"surface": "audit"})
+    return HTMLResponse(content=env.get_template("audit.html").render())
