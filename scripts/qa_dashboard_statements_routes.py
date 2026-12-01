@@ -14,7 +14,9 @@ def main() -> None:
     st = (ROOT / "app/api/dashboard/statements.py").read_text(encoding="utf-8")
     init = (ROOT / "app/api/dashboard/__init__.py").read_text(encoding="utf-8")
     assert "async def get_statements" in st and "async def get_audit" in st
+    assert "async def get_statement_history" in st
     assert "async def get_statements" not in init and "async def get_audit" not in init
+    assert "async def get_statement_history" not in init
     assert "include_router(statements_router)" in init
     from app.api.app import create_app
 
