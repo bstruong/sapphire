@@ -2,8 +2,11 @@
 """Automated Agent-to-Agent Review static analysis and invariant validator.
 
 This script enforces the SAPPHIRE core architectural invariants, static AST
-safety rules, test coverage thresholds, and QA deliverable requirements across
+safety rules, ruff lint/format hygiene, and a curated QA smoke set across
 the codebase before pull requests are approved.
+
+Coverage (≥90%) is enforced by CI pytest (`--cov-fail-under=90`), not by this
+script — do not treat agent_review APPROVE as a coverage gate.
 """
 
 from __future__ import annotations
@@ -12,6 +15,16 @@ import ast
 import subprocess
 import sys
 from pathlib import Path
+
+# Curated smoke set: must exist, be non-empty, and embed [PASS]/[FAIL] markers.
+# A lone historical `qa_step_*` (or empty stub) must not satisfy this gate.
+REQUIRED_QA_SMOKE: frozenset[str] = frozenset(
+    {
+        "qa_devops_foundation.py",
+        "qa_mutation_strategy.py",
+        "qa_mutation_testing.py",
+    }
+)
 
 
 class ReviewViolation:
@@ -110,7 +123,7 @@ def run_command(cmd: list[str], cwd: Path) -> tuple[int, str, str]:
 
 
 def check_qa_deliverables(root_dir: Path) -> list[ReviewViolation]:
-    """Verify that executable QA scripts exist in scripts/."""
+    """Verify curated QA smoke scripts (not merely that any qa_*.py exists)."""
     violations: list[ReviewViolation] = []
     scripts_dir = root_dir / "scripts"
     if not scripts_dir.exists():
@@ -129,9 +142,57 @@ def check_qa_deliverables(root_dir: Path) -> list[ReviewViolation]:
             ReviewViolation(
                 rule="QA Deliverables",
                 file_path="scripts/",
-                message="No executable QA scripts found matching 'scripts/qa_*.py'. Every PR must provide an executable verification script.",
+                message="No executable QA scripts found matching 'scripts/qa_*.py'.",
             )
         )
+        return violations
+
+    feature_qa = [p for p in qa_scripts if not p.name.startswith("qa_step")]
+    if not feature_qa:
+        violations.append(
+            ReviewViolation(
+                rule="QA Deliverables",
+                file_path="scripts/",
+                message=(
+                    "Only historical qa_step_* scripts found. "
+                    "Feature QA (non-step) scripts are required."
+                ),
+            )
+        )
+
+    for name in sorted(REQUIRED_QA_SMOKE):
+        path = scripts_dir / name
+        rel = f"scripts/{name}"
+        if not path.is_file():
+            violations.append(
+                ReviewViolation(
+                    rule="QA Deliverables",
+                    file_path=rel,
+                    message=f"Required curated QA smoke script missing: {rel}",
+                )
+            )
+            continue
+        text = path.read_text(encoding="utf-8")
+        if not text.strip():
+            violations.append(
+                ReviewViolation(
+                    rule="QA Deliverables",
+                    file_path=rel,
+                    message=f"Required QA smoke script is empty: {rel}",
+                )
+            )
+            continue
+        if "[PASS]" not in text or "[FAIL]" not in text:
+            violations.append(
+                ReviewViolation(
+                    rule="QA Deliverables",
+                    file_path=rel,
+                    message=(
+                        f"Required QA smoke script must embed both "
+                        f"[PASS] and [FAIL] markers: {rel}"
+                    ),
+                )
+            )
     return violations
 
 
@@ -145,7 +206,7 @@ def main() -> int:
     total_failures = 0
 
     # 1. AST Invariant Inspection
-    print("\n[1/5] Scanning AST Invariants (Contracts, Precision, Clarity)...")
+    print("\n[1/4] Scanning AST Invariants (Contracts, Precision, Clarity)...")
     ast_violations = scan_codebase_invariants(root_dir)
     if ast_violations:
         print("  ❌ Invariant violations detected:")
@@ -158,7 +219,7 @@ def main() -> int:
         )
 
     # 2. Ruff Linter
-    print("\n[2/5] Running Ruff Linter (`uv run ruff check .`)...")
+    print("\n[2/4] Running Ruff Linter (`uv run ruff check .`)...")
     code, out, err = run_command(["uv", "run", "ruff", "check", "."], cwd=root_dir)
     if code != 0:
         print("  ❌ Ruff linting failed:")
@@ -168,7 +229,7 @@ def main() -> int:
         print("  ✅ Ruff linting passed cleanly.")
 
     # 3. Ruff Formatter
-    print("\n[3/5] Checking Ruff Formatting (`uv run ruff format --check .`)...")
+    print("\n[3/4] Checking Ruff Formatting (`uv run ruff format --check .`)...")
     code, out, err = run_command(
         ["uv", "run", "ruff", "format", "--check", "."], cwd=root_dir
     )
@@ -179,8 +240,8 @@ def main() -> int:
     else:
         print("  ✅ Codebase is properly formatted.")
 
-    # 5. QA Verification Deliverables
-    print("\n[5/6] Verifying Product Manager QA Deliverables...")
+    # 4. QA Verification Deliverables (curated smoke)
+    print("\n[4/4] Verifying curated Product Manager QA smoke scripts...")
     qa_violations = check_qa_deliverables(root_dir)
     if qa_violations:
         print("  ❌ QA deliverable violations:")
@@ -188,8 +249,8 @@ def main() -> int:
             print(f"     - {v}")
         total_failures += len(qa_violations)
     else:
-        qa_files = [f.name for f in (root_dir / "scripts").glob("qa_*.py")]
-        print(f"  ✅ Executable QA scripts verified: {', '.join(qa_files)}")
+        smoke = ", ".join(sorted(REQUIRED_QA_SMOKE))
+        print(f"  ✅ Curated QA smoke scripts verified: {smoke}")
 
     print("\n" + "=" * 70)
     if total_failures == 0:
