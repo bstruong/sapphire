@@ -12,6 +12,7 @@ from app.db.repository import (
     get_statement_holdings,
     list_recent_statements,
 )
+from app.models.exceptions import TokenError
 from app.presentation.liquidity import (
     liquidity_class_for_domain,
     liquidity_label,
@@ -137,3 +138,35 @@ def _ledger_blocks_recent(*, limit: int = 5) -> list[dict[str, Any]]:
                 )
             )
     return blocks
+
+
+def _parse_pie_form_year_month(pie_year: str, pie_month: str) -> tuple[int, int]:
+    try:
+        year = int(str(pie_year).strip())
+        month = int(str(pie_month).strip())
+    except (TypeError, ValueError) as exc:
+        raise TokenError("PIE_MONTH_INVALID: pie_year/pie_month must be ints") from exc
+    if year < 1970 or year > 2100 or month < 1 or month > 12:
+        raise TokenError("PIE_MONTH_INVALID: out of range")
+    return year, month
+
+
+def _parse_optional_statement_id(raw: str) -> UUID | None:
+    stripped = str(raw or "").strip()
+    if not stripped:
+        return None
+    try:
+        return UUID(stripped)
+    except ValueError as exc:
+        raise TokenError(f"Invalid statement_id: {stripped}") from exc
+
+
+def _optional_pie_year_month(
+    pie_year: str, pie_month: str
+) -> tuple[int | None, int | None]:
+    """Parse month fields when present; empty pair is allowed for statement scope."""
+    y_raw = str(pie_year or "").strip()
+    m_raw = str(pie_month or "").strip()
+    if not y_raw and not m_raw:
+        return None, None
+    return _parse_pie_form_year_month(y_raw, m_raw)
