@@ -27,6 +27,9 @@ from app.api.dashboard.overview import (
     _overview_history_context,
     _render_overview_html,
 )
+from app.api.dashboard.overview import (
+    router as overview_router,
+)
 from app.api.dashboard.shared import _require_htmx, env
 from app.budget.envelopes import (
     assign_to_envelope,
@@ -82,6 +85,8 @@ logger = logging.getLogger("app.api.dashboard")
 
 router = APIRouter()
 dashboard_api = APIRouter(prefix="/api/v1/dashboard")
+
+dashboard_api.include_router(overview_router)
 
 
 def _render_budget_html(
@@ -516,27 +521,6 @@ def serve_dashboard() -> HTMLResponse:
     """Serve the main HTMX dashboard with account overview prepopulated."""
     logger.info("Dashboard page requested", extra={"surface": "account_overview"})
     return HTMLResponse(content=_render_dashboard())
-
-
-@dashboard_api.get(
-    "/overview",
-    response_class=HTMLResponse,
-    responses={400: {"description": "Requires HTMX or overview query failed"}},
-)
-async def get_account_overview(
-    request: Request,
-    pie_year: int | None = None,
-    pie_month: int | None = None,
-) -> HTMLResponse:
-    """Return the account overview HTML fragment for Pane 2."""
-    _require_htmx(request)
-    html = _render_overview_html(pie_year=pie_year, pie_month=pie_month)
-    status_code = (
-        status.HTTP_400_BAD_REQUEST
-        if ("OVERVIEW_QUERY_FAILED" in html or "PIE_MONTH_INVALID" in html)
-        else status.HTTP_200_OK
-    )
-    return HTMLResponse(content=html, status_code=status_code)
 
 
 @dashboard_api.get(
