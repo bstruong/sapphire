@@ -23,7 +23,11 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, s
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.api.dashboard.budget import router as budget_router
-from app.api.dashboard.ledger import _ledger_block
+from app.api.dashboard.ledger import (
+    _ledger_block,
+    _ledger_blocks_for_run,
+    _ledger_blocks_recent,
+)
 from app.api.dashboard.overview import (
     _overview_accounts,
     _overview_history_context,
@@ -41,7 +45,6 @@ from app.db.repository import (
     get_canonical_statement,
     get_run_statements,
     get_statement_holdings,
-    list_recent_statements,
 )
 from app.mcp.cloud_tools import CloudToolError, get_financial_summary
 from app.models.exceptions import TokenError
@@ -86,61 +89,6 @@ def _render_dashboard() -> str:
     return env.get_template("dashboard.html").render(
         vault_pane_html=_render_overview_html(),
     )
-
-
-def _ledger_blocks_for_run(run_id: UUID) -> list[dict[str, Any]]:
-    """Build templated ledger dicts for every statement on a run."""
-    blocks: list[dict[str, Any]] = []
-    with get_db_connection() as conn:
-        categories = list_spend_categories(conn)
-        for account, statement, _txn_count in get_run_statements(conn, run_id):
-            loaded = get_canonical_statement(conn, statement.statement_id)
-            if loaded is None:
-                continue
-            _stmt, _summary, transactions = loaded
-            holdings = get_statement_holdings(conn, statement.statement_id)
-            labels = get_labels_by_transaction_ids(
-                conn, [txn.transaction_id for txn in transactions]
-            )
-            blocks.append(
-                _ledger_block(
-                    account,
-                    statement,
-                    transactions,
-                    holdings,
-                    spend_labels=labels,
-                    spend_categories=categories,
-                )
-            )
-    return blocks
-
-
-def _ledger_blocks_recent(*, limit: int = 5) -> list[dict[str, Any]]:
-    """Build templated ledger dicts for the newest statements."""
-    blocks: list[dict[str, Any]] = []
-    with get_db_connection() as conn:
-        categories = list_spend_categories(conn)
-        recent = list_recent_statements(conn, limit=limit)
-        for account, statement, _txn_count in recent:
-            loaded = get_canonical_statement(conn, statement.statement_id)
-            if loaded is None:
-                continue
-            _stmt, _summary, transactions = loaded
-            holdings = get_statement_holdings(conn, statement.statement_id)
-            labels = get_labels_by_transaction_ids(
-                conn, [txn.transaction_id for txn in transactions]
-            )
-            blocks.append(
-                _ledger_block(
-                    account,
-                    statement,
-                    transactions,
-                    holdings,
-                    spend_labels=labels,
-                    spend_categories=categories,
-                )
-            )
-    return blocks
 
 
 def _default_suggest_year_month(
