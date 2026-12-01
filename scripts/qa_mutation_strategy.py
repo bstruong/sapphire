@@ -39,6 +39,29 @@ def main() -> int:
     check("1. Allowlist present in runner", "MUTATION_ALLOWLIST_PREFIXES" in runner)
     check("1. Critical validator always included", "CRITICAL_MODULES" in runner)
     check("1. API do_not_mutate in pyproject", '"app/api/*"' in pyproject)
+    # Path B: spend/budget stay off mutmut allowlist permanently (pytest/E2E only).
+    check(
+        "1. app/spend/ not on mutation allowlist",
+        '"app/spend/"' not in runner and "'app/spend/'" not in runner,
+    )
+    check(
+        "1. app/budget/ not on mutation allowlist",
+        '"app/budget/"' not in runner and "'app/budget/'" not in runner,
+    )
+    agents = (root / "AGENTS.md").read_text(encoding="utf-8")
+    check(
+        "1. AGENTS documents permanent spend/budget mutmut exclusion",
+        "app/spend/" in agents
+        and "app/budget/" in agents
+        and "Permanent exclusion" in agents
+        and "MUTATION_ALLOWLIST_PREFIXES" in agents,
+    )
+    check(
+        "1. Runner comments permanent spend/budget exclusion",
+        "app/spend/" in runner
+        and "app/budget/" in runner
+        and "permanent" in runner.lower(),
+    )
     check("2. Classic score formula documented/used", "killed + survived" in checker)
     check("2. max-no-tests supported", "--max-no-tests" in checker)
     check(

@@ -17,6 +17,11 @@ Only mutate allowlisted financial / contract modules. Presentation, MCP,
 orchestrator, and telemetry glue are intentionally out of mutation scope;
 those areas are gated by coverage and targeted unit/E2E tests instead.
 
+**Permanent exclusion (Bet 2 path B):** ``app/spend/`` and ``app/budget/``
+stay off this allowlist. They are gated by pytest/E2E (+ feature QA), not
+mutmut. Do not add them here (or to PR ``ci.yml``) without a dedicated bet
+that lands assertion-heavy mutation-ready tests first.
+
 Critical modules (e.g. ``app/pipeline/validator.py``) are always included
 whenever a diff-scoped mutation run executes, even if they are not in the
 git diff.
@@ -32,6 +37,7 @@ import sys
 from pathlib import Path
 
 # Financial / contract surface under mutation. Paths are repo-relative.
+# Intentionally omitted (permanent): app/spend/, app/budget/ — pytest/E2E only.
 MUTATION_ALLOWLIST_PREFIXES: tuple[str, ...] = (
     "app/pipeline/",
     "app/adapters/",
