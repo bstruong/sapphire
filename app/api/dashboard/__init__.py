@@ -24,6 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.api.dashboard.overview import (
     _overview_accounts,
+    _parse_pie_year_month,
     _sum_closing_for_liquidity,
 )
 from app.api.dashboard.shared import _require_htmx, env
@@ -96,28 +97,6 @@ logger = logging.getLogger("app.api.dashboard")
 
 router = APIRouter()
 dashboard_api = APIRouter(prefix="/api/v1/dashboard")
-
-
-def _parse_pie_year_month(
-    *,
-    year: int | None,
-    month: int | None,
-    available: list[str],
-) -> tuple[int, int] | None:
-    """Resolve pie calendar month; default to latest available spend month."""
-    if year is not None or month is not None:
-        if year is None or month is None:
-            raise TokenError("PIE_MONTH_INCOMPLETE: year and month are both required")
-        if type(year) is not int or type(month) is not int:
-            raise TokenError("PIE_MONTH_INVALID: year and month must be int")
-        if month < 1 or month > 12:
-            raise TokenError("PIE_MONTH_INVALID: month must be 1..12")
-        return year, month
-    if not available:
-        return None
-    latest = available[-1]
-    y_str, m_str = latest.split("-", 1)
-    return int(y_str), int(m_str)
 
 
 def _overview_history_context(
