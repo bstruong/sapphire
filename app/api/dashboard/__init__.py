@@ -33,9 +33,6 @@ from app.api.dashboard.overview import (
 )
 from app.api.dashboard.shared import _require_htmx, env
 from app.api.dashboard.statements import (
-    _render_statement_history_html,
-)
-from app.api.dashboard.statements import (
     router as statements_router,
 )
 from app.db.connection import get_db_connection
@@ -381,73 +378,6 @@ def serve_dashboard() -> HTMLResponse:
     """Serve the main HTMX dashboard with account overview prepopulated."""
     logger.info("Dashboard page requested", extra={"surface": "account_overview"})
     return HTMLResponse(content=_render_dashboard())
-
-
-@dashboard_api.get(
-    "/statements/history",
-    response_class=HTMLResponse,
-    responses={
-        400: {"description": "Requires HTMX, invalid filter, or history query failed"}
-    },
-)
-async def get_statement_history(
-    request: Request,
-    account: str = "all",
-    year: str = "all",
-) -> HTMLResponse:
-    """Full Vault statement archive with account and year filters."""
-    _require_htmx(request)
-
-    account_id: UUID | None = None
-    account_raw = (account or "all").strip().lower()
-    if account_raw not in {"", "all"}:
-        try:
-            account_id = UUID(account_raw)
-        except ValueError:
-            return HTMLResponse(
-                content=env.get_template("upload_error.html").render(
-                    error_code="INVALID_ACCOUNT_FILTER",
-                    detail="Account filter must be a UUID or 'all'.",
-                ),
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-
-    year_value: int | None = None
-    year_raw = (year or "all").strip().lower()
-    if year_raw not in {"", "all"}:
-        if not year_raw.isdigit():
-            return HTMLResponse(
-                content=env.get_template("upload_error.html").render(
-                    error_code="INVALID_YEAR_FILTER",
-                    detail="Year filter must be a four-digit year or 'all'.",
-                ),
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-        year_value = int(year_raw)
-        if year_value < 1900 or year_value > 2100:
-            return HTMLResponse(
-                content=env.get_template("upload_error.html").render(
-                    error_code="INVALID_YEAR_FILTER",
-                    detail="Year filter is out of range.",
-                ),
-                status_code=status.HTTP_400_BAD_REQUEST,
-            )
-
-    logger.info(
-        "Dashboard statement history requested",
-        extra={
-            "surface": "statement_history",
-            "has_account_filter": account_id is not None,
-            "has_year_filter": year_value is not None,
-        },
-    )
-    html = _render_statement_history_html(account_id=account_id, year=year_value)
-    status_code = (
-        status.HTTP_400_BAD_REQUEST
-        if "STATEMENT_HISTORY_QUERY_FAILED" in html
-        else status.HTTP_200_OK
-    )
-    return HTMLResponse(content=html, status_code=status_code)
 
 
 @dashboard_api.get(
