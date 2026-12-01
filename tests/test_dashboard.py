@@ -155,9 +155,11 @@ class TestRequireHtmxGate:
     def test_require_htmx_is_single_hx_request_reader(self) -> None:
         from pathlib import Path
 
-        source = Path("app/api/dashboard.py").read_text(encoding="utf-8")
-        assert source.count('headers.get("HX-Request"') == 1
-        assert source.count("_require_htmx(request)") >= 15
+        shared = Path("app/api/dashboard/shared.py").read_text(encoding="utf-8")
+        package = Path("app/api/dashboard/__init__.py").read_text(encoding="utf-8")
+        assert shared.count('headers.get("HX-Request"') == 1
+        assert package.count('headers.get("HX-Request"') == 0
+        assert package.count("_require_htmx(request)") >= 15
 
 
 # ---------------------------------------------------------------------------
