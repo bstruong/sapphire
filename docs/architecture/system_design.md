@@ -115,6 +115,21 @@ Orchestrator order: **append raw** → exclusive `matches` → `extract` → clo
 
 Contract DDL for the shipped baseline. Applied schema lives in [`app/db/schema.sql`](../../app/db/schema.sql) (and migrations). All money `BIGINT`. No `DOUBLE PRECISION` / `REAL` / `MONEY` / `NUMERIC` for currency. Bboxes are integers, not floats. Raw payloads are **never updated**.
 
+### Schema after baseline (migrations `0002`–`0007`)
+
+Baseline DDL above is `schema.sql` (`0001`). Post-baseline product tables live only in ordered SQL under [`app/db/migrations/`](../../app/db/migrations/) — do **not** squash them back into `schema.sql`, and do **not** treat this list as a Phase N roadmap:
+
+| Migration | Adds |
+|-----------|------|
+| [`0002_envelopes.sql`](../../app/db/migrations/0002_envelopes.sql) | YNAB-style `envelopes` (integer-cent balances; Ready to Assign is derived) |
+| [`0003_transactions_payee.sql`](../../app/db/migrations/0003_transactions_payee.sql) | Nullable `transactions.payee` (never invent; empty string rejected in contracts) |
+| [`0004_spend_categories.sql`](../../app/db/migrations/0004_spend_categories.sql) | `spend_categories` + `transaction_spend_labels` (taxonomy ≠ pipeline `TransactionCategory`) |
+| [`0005_spend_label_rules.sql`](../../app/db/migrations/0005_spend_label_rules.sql) | Deterministic payee → spend-category rules |
+| [`0006_spend_label_suggestions.sql`](../../app/db/migrations/0006_spend_label_suggestions.sql) | Bulk-suggest staging (`spend_label_suggestions`) |
+| [`0007_suggest_statement_scope.sql`](../../app/db/migrations/0007_suggest_statement_scope.sql) | Statement-scoped suggest (`statement_id` + month/year scope check) |
+
+Apply via `app/db/migrate.py` contiguous `NNNN_` + checksum ledger. Contracts for payee live in [`app/models/canonical.py`](../../app/models/canonical.py).
+
 ```sql
 -- Append-only raw (geometry + text). No monetary interpretation.
 CREATE TABLE raw_payloads (

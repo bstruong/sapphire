@@ -14,9 +14,11 @@ The Shape Up **betting table / in-bet / shipped / cool-down / raw** board lives 
 | **Linked repo** | [bstruong/sapphire](https://github.com/bstruong/sapphire) |
 | **Primary view** | **Board by Lane** (not Roadmap); Table optional for betting |
 | **Fields** | Lane · Appetite · Cycle · Pitch path |
-| **Cycle** | `cycle-2026-w42` |
+| **Cycle** | `cycle-2026-w42` (**stale — re-verify on owner workstation**) |
 
-**Verified snapshot (2026-10-14):** Raw 6 · Shaped 1 (YNAB budgets / envelopes) · In-bet 0 · Shipped 9 · Deferred 1 (Watchtower) · Cool-down 4 · Circuit-broken 0.
+**Verified snapshot (2026-10-14) — STALE; re-verify before trusting lane counts:** Raw 6 · Shaped 1 (YNAB budgets / envelopes) · In-bet 0 · Shipped 9 · Deferred 1 (Watchtower) · Cool-down 4 · Circuit-broken 0.
+
+Cloud agents without `GH_PROJECT_PAT` **cannot** refresh this private user Project. Treat the cycle id and lane counts above as historical until the owner re-runs the migrate script and pastes a new verified line.
 
 Re-seed / refresh: `bash scripts/migrate_shape_up_github_project.sh` (owner workstation). Cloud `cursor[bot]` cannot read/write this private user Project without a user PAT (`GH_PROJECT_PAT`).
 
