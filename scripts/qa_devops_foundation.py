@@ -180,6 +180,15 @@ def test_agent_review_execution(root_dir: Path) -> None:
     print_header("4. Automated Agent Review Tool Execution (`scripts/agent_review.py`)")
     script = root_dir / "scripts" / "agent_review.py"
     assert_condition("scripts/agent_review.py exists", script.is_file())
+    text = script.read_text(encoding="utf-8")
+    assert_condition(
+        "agent_review honesty: [1/4]..[4/4] steps (no coverage claim)",
+        all(f"[{n}/4]" in text for n in range(1, 5))
+        and "[5/6]" not in text
+        and "test coverage thresholds" not in text.lower()
+        and "REQUIRED_QA_SMOKE" in text
+        and "--cov-fail-under" in text,
+    )
 
     result = subprocess.run(
         ["uv", "run", "python", str(script)],
