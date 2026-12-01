@@ -170,6 +170,10 @@ def test_agent_review_workflow(root_dir: Path) -> None:
         "Review workflow executes `scripts/agent_review.py`",
         "scripts/agent_review.py" in content,
     )
+    assert_condition(
+        "Review workflow installs with `uv sync --frozen`",
+        "uv sync --frozen" in content,
+    )
 
 
 def test_agent_review_execution(root_dir: Path) -> None:
