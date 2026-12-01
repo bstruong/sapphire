@@ -19,7 +19,7 @@ def main() -> None:
         and "async def post_budget_envelope" not in init
     )
     assert "include_router(budget_router)" in init
-    assert "async def post_budget_assign" in bud and "async def post_budget_assign" not in init
+    assert "def post_budget_assign" in bud and "def post_budget_assign" not in init
     from app.api.app import create_app
 
     app = create_app()
