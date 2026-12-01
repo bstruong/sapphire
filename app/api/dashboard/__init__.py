@@ -25,10 +25,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from app.api.dashboard.overview import (
     _overview_accounts,
     _overview_history_context,
-    _sum_closing_for_liquidity,
-)
-from app.api.dashboard.overview import (
-    _parse_pie_year_month as _parse_pie_year_month,
+    _render_overview_html,
 )
 from app.api.dashboard.shared import _require_htmx, env
 from app.budget.envelopes import (
@@ -38,13 +35,6 @@ from app.budget.envelopes import (
     ready_to_assign_cents,
 )
 from app.db.connection import get_db_connection
-from app.db.history import (  # noqa: F401
-    list_account_balance_series,
-    list_available_spend_months,
-    list_category_month_totals,
-    list_liquid_closing_by_period,
-    list_spend_category_month_totals,
-)
 from app.db.repository import (
     get_canonical_statement,
     get_run_statements,
@@ -64,19 +54,11 @@ from app.pipeline.ingest_service import (
     ingest_pdf_batch,
     ingest_pdf_path,
 )
-from app.presentation.history_charts import (  # noqa: F401
-    render_balance_history_svg,
-    render_category_history_svg,
-    render_spend_category_pie_svg,
-)
 from app.presentation.label_format import format_snake_label
 from app.presentation.liquidity import (
-    LIQUIDITY_BROKERAGE,
-    LIQUIDITY_LIQUID,
     liquidity_class_for_domain,
     liquidity_label,
 )
-from app.presentation.money_format import format_usd_cents  # noqa: F401
 from app.presentation.usd_parse import parse_usd_form_to_cents
 from app.spend.categories import (
     clear_manual_label,
@@ -100,65 +82,6 @@ logger = logging.getLogger("app.api.dashboard")
 
 router = APIRouter()
 dashboard_api = APIRouter(prefix="/api/v1/dashboard")
-
-
-def _render_overview_html(
-    *,
-    pie_year: int | None = None,
-    pie_month: int | None = None,
-) -> str:
-    """Templated account overview or empty state (never fake zero portfolio)."""
-    try:
-        accounts = _overview_accounts()
-        with get_db_connection() as conn:
-            available = ready_to_assign_cents(conn)
-        history = (
-            _overview_history_context(pie_year=pie_year, pie_month=pie_month)
-            if accounts
-            else None
-        )
-    except TokenError as exc:
-        logger.warning(
-            "Dashboard overview rejected pie month",
-            extra={"error_type": type(exc).__name__},
-        )
-        return env.get_template("upload_error.html").render(
-            error_code="PIE_MONTH_INVALID",
-            detail=str(exc),
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.error(
-            "Dashboard overview query failed",
-            extra={"error_type": type(exc).__name__},
-        )
-        return env.get_template("upload_error.html").render(
-            error_code="OVERVIEW_QUERY_FAILED",
-            detail="Could not load account overview from the Vault database.",
-        )
-    if not accounts:
-        return env.get_template("account_overview_empty.html").render()
-    liquid_closing = _sum_closing_for_liquidity(accounts, LIQUIDITY_LIQUID)
-    brokerage_closing = _sum_closing_for_liquidity(accounts, LIQUIDITY_BROKERAGE)
-    liquid_net = sum(
-        int(row["net_change_cents"])
-        for row in accounts
-        if row["liquidity_class"] == LIQUIDITY_LIQUID
-    )
-    last_row = max(accounts, key=lambda row: row["end_date"])
-    return env.get_template("account_overview.html").render(
-        accounts=accounts,
-        account_count=len(accounts),
-        liquid_closing_cents=liquid_closing,
-        liquid_net_change_cents=liquid_net,
-        brokerage_closing_cents=brokerage_closing,
-        ready_to_assign_cents=available,
-        last_statement={
-            "end_date": last_row["end_date"],
-            "institution": last_row["institution"],
-            "account_mask": last_row["account_mask"],
-        },
-        history=history,
-    )
 
 
 def _render_budget_html(
