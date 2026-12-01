@@ -99,6 +99,7 @@ All feature development and adapter implementations must strictly adhere to Test
    - **PR CI does not run mutmut** (avoids long/brittle PR blockers). Mutation is **not** a PR required check. On `main` it runs on the Watchtower self-hosted runner (`.github/workflows/mutation-nightly.yml`: path-filtered **diff** on push; `workflow_dispatch` defaults to **critical-only** / opt-in `full_allowlist=true` for rare full audits — **no weekly cron**), gated by `scripts/check_mutation_score.py --min-score 55.0 --max-no-tests 0`. It does **not** run daily on `ubuntu-latest`.
    - Agents changing financial modules should still run mutation locally when practical (`--critical-only` or diff); use `--full-allowlist` only for rare full audits.
    - Score is classic `killed/(killed+survived)`. `no_tests` fails separately. Only financial allowlisted modules are mutated; API/dashboard/MCP are out of scope. Validator (`CRITICAL_MODULES`) must stay at **100% kill** when mutated.
+   - **Permanent exclusion (Bet 2 path B):** `app/spend/` and `app/budget/` are **not** on `MUTATION_ALLOWLIST_PREFIXES` and must stay off it. Gate those packages with pytest/E2E (+ feature `qa_*.py`) only — do **not** add them to the allowlist or to PR `ci.yml` mutmut. Revisit only with a dedicated bet that lands assertion-heavy mutation-ready tests first.
 
 ---
 
@@ -201,7 +202,7 @@ The prior Dual-Tier path (cloud orchestrator plans only; local `qwen36-coder` / 
 * **`no_tests` (🫥) is a hard fail:** Untested / dead code on allowlisted modules fails `--max-no-tests 0`. Delete dead helpers or add assertion-heavy tests. Do **not** "fix" this by mutating presentation code or faking stats.
 * **Wrong score denominator:** Never use `killed/total`. `total` includes `no_tests` and skips. Use classic `killed/(killed+survived)` via `scripts/check_mutation_score.py`.
 * **Module Import Crashes (Exit Code 4):** `mutmut` isolates files in `mutants/`. Always keep `source_paths = ["app"]` and inject `only_mutate` via `scripts/run_mutation_on_diff.py`. Never point `source_paths` at a single file.
-* **Out-of-scope diffs:** Presentation/API/MCP/orchestrator are out of mutation scope. Default CI is diff-scoped (or `--critical-only` on dispatch); `--full-allowlist` is rare/manual only. Diff mode writes `skipped: true` when no allowlisted files changed.
+* **Out-of-scope diffs:** Presentation/API/MCP/orchestrator are out of mutation scope. **`app/spend/` and `app/budget/` are permanently excluded** from `MUTATION_ALLOWLIST_PREFIXES` (pytest/E2E only — Bet 2 path B). Default CI is diff-scoped (or `--critical-only` on dispatch); `--full-allowlist` is rare/manual only. Diff mode writes `skipped: true` when no allowlisted files changed.
 * **Slow Mutations / E2E:** E2E tests are ignored in `[tool.mutmut]` and renamed `.bak` during runs. Playwright belongs on the **coverage** job only, not the mutation workflow.
 * **Meta-tests under mutmut:** `tests/test_mutation_gates.py` must stay in mutmut `--ignore` (loads `scripts/` which is not copied into `mutants/`). Workflow-policy tests (`tests/test_ci_pr_slim.py`, `tests/test_ci_reliability.py`) must also stay ignored — they assert on `.github/workflows/*.yml` / `AGENTS.md`, which mutmut does not copy into `mutants/`.
 * **Single config:** Do not reintroduce `setup.cfg` for mutmut; `[tool.mutmut]` in `pyproject.toml` is authoritative.
