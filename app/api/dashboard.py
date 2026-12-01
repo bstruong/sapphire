@@ -822,12 +822,7 @@ async def get_account_overview(
     pie_month: int | None = None,
 ) -> HTMLResponse:
     """Return the account overview HTML fragment for Pane 2."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
     html = _render_overview_html(pie_year=pie_year, pie_month=pie_month)
     status_code = (
         status.HTTP_400_BAD_REQUEST
@@ -844,12 +839,7 @@ async def get_account_overview(
 )
 async def get_budget(request: Request) -> HTMLResponse:
     """Return the Budget / envelopes HTML fragment for Pane 2."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
     logger.info("Dashboard budget pane requested", extra={"surface": "budget"})
     html = _render_budget_html()
     status_code = (
@@ -871,12 +861,7 @@ async def post_budget_assign(
     amount_usd: Annotated[str, Form()],
 ) -> HTMLResponse:
     """Assign USD form amount into an envelope; return Budget fragment."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     try:
         parsed_id = UUID(envelope_id.strip())
@@ -937,12 +922,7 @@ async def post_budget_envelope(
     name: Annotated[str, Form()],
 ) -> HTMLResponse:
     """Create a named envelope (thin prerequisite for assign)."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
     try:
         with get_db_connection() as conn:
             create_envelope(conn, name=name)
@@ -964,12 +944,7 @@ async def post_budget_envelope(
 )
 async def get_statements(request: Request) -> HTMLResponse:
     """Return the Statements view (upload form + recent statements)."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
     logger.info("Dashboard statements view requested", extra={"surface": "statements"})
     html = _render_statements_html()
     status_code = (
@@ -993,12 +968,7 @@ async def get_statement_history(
     year: str = "all",
 ) -> HTMLResponse:
     """Full Vault statement archive with account and year filters."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     account_id: UUID | None = None
     account_raw = (account or "all").strip().lower()
@@ -1059,12 +1029,7 @@ async def get_statement_history(
 )
 async def get_audit(request: Request) -> HTMLResponse:
     """Return the Audit view (ledger refresh + frontier verification forms)."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
     logger.info("Dashboard audit view requested", extra={"surface": "audit"})
     return HTMLResponse(content=env.get_template("audit.html").render())
 
@@ -1079,12 +1044,7 @@ async def get_statement_ledger(
     statement_id: UUID,
 ) -> HTMLResponse:
     """Drill-in: templated transaction ledger for one statement."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     # Query param `from` is reserved in Python; read it from the request.
     origin = (request.query_params.get("from") or "").strip().lower()
@@ -1177,12 +1137,7 @@ async def post_ledger_spend_label(
     spend_category_slug: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
     """Assign or clear a manual spend category on one ledger transaction."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     origin = (request.query_params.get("from") or "").strip().lower()
     try:
@@ -1516,12 +1471,7 @@ async def analyze_question(
     Validates HTMX and non-empty question, then renders DB-backed ledger rows —
     never hardcoded fake metrics.
     """
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     stripped = question.strip() if question else ""
     if not stripped:
@@ -1639,12 +1589,7 @@ async def upload_statement_html(
     One file keeps the existing ledger swap. Two or more return a batch
     summary with per-file OK/FAIL (partial success). Sequential ingest only.
     """
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     uploads = await _collect_upload_files(files, file)
     if not uploads:
@@ -1841,12 +1786,7 @@ async def upload_statement_item_json(
     Used by the dashboard sequential bulk loop (N of M). Failures are explicit
     in the JSON body with taxonomy codes — never silently skipped.
     """
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     uploads = await _collect_upload_files(files, file)
     if not uploads:
@@ -1897,12 +1837,7 @@ async def upload_statement_item_json(
 )
 async def upload_summary_html(request: Request) -> HTMLResponse:
     """Render the bulk upload result table from client-collected item JSON."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     try:
         payload = await request.json()
@@ -1949,12 +1884,7 @@ async def upload_summary_html(request: Request) -> HTMLResponse:
 )
 async def get_status(request: Request) -> HTMLResponse:
     """Return a status HTML fragment for the Local Vault pane."""
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     return HTMLResponse(content=env.get_template("status.html").render())
 
@@ -1988,12 +1918,7 @@ async def frontier_audit(
     The fragment contains integer-cent totals only. Row-level fields are not
     rendered. Invalid grouping fails loudly.
     """
-    hx_request = request.headers.get("HX-Request", "").lower()
-    if hx_request != "true":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This endpoint requires an HTMX request (HX-Request: true).",
-        )
+    _require_htmx(request)
 
     stripped = group_by.strip() if group_by else ""
     if not stripped:
