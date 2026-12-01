@@ -1,11 +1,22 @@
-"""Statements HTMX helpers (list rows). Renders/routes follow in later Bet 4.4 slices."""
+"""Statements HTMX helpers + render (init still owns copies until wire PR)."""
 
 from __future__ import annotations
 
+import logging
 from typing import Any
+from uuid import UUID
 
+from app.api.dashboard.shared import env
 from app.db.connection import get_db_connection
-from app.db.repository import list_recent_statements
+from app.db.repository import (
+    list_accounts_with_statements,
+    list_recent_statements,
+    list_statement_history,
+    list_statement_years,
+)
+from app.presentation.label_format import format_snake_label
+
+logger = logging.getLogger("app.api.dashboard.statements")
 
 
 def _statement_row_dict(account: Any, statement: Any, txn_count: int) -> dict[str, Any]:
@@ -44,3 +55,67 @@ def _group_statements_by_year(
         {"year": year, "count": len(by_year[year]), "statements": by_year[year]}
         for year in sorted(by_year.keys(), reverse=True)
     ]
+
+
+def _render_statements_html() -> str:
+    """Statements view: upload form plus recent statements."""
+    try:
+        rows = _statement_rows()
+    except Exception as exc:  # noqa: BLE001
+        logger.error(
+            "Dashboard statements query failed",
+            extra={"error_type": type(exc).__name__},
+        )
+        return env.get_template("upload_error.html").render(
+            error_code="STATEMENTS_QUERY_FAILED",
+            detail="Could not load recent statements from the Vault database.",
+        )
+    return env.get_template("statements.html").render(statements=rows)
+
+
+def _render_statement_history_html(
+    *,
+    account_id: UUID | None = None,
+    year: int | None = None,
+) -> str:
+    """Full statement archive with account/year filters and year groups."""
+    try:
+        with get_db_connection() as conn:
+            history = list_statement_history(conn, account_id=account_id, year=year)
+            accounts = list_accounts_with_statements(conn)
+            years = list_statement_years(conn)
+    except Exception as exc:  # noqa: BLE001
+        logger.error(
+            "Dashboard statement history query failed",
+            extra={"error_type": type(exc).__name__},
+        )
+        return env.get_template("upload_error.html").render(
+            error_code="STATEMENT_HISTORY_QUERY_FAILED",
+            detail="Could not load statement history from the Vault database.",
+        )
+
+    rows = [
+        _statement_row_dict(account, statement, txn_count)
+        for account, statement, txn_count in history
+    ]
+    account_options = [
+        {
+            "account_id": str(acc.account_id),
+            "label": (
+                f"{acc.institution} · "
+                f"{format_snake_label(acc.account_type.value)} · "
+                f"{acc.account_mask}"
+            ),
+        }
+        for acc in accounts
+    ]
+    return env.get_template("statement_history.html").render(
+        statements=rows,
+        year_groups=_group_statements_by_year(rows),
+        total_count=len(rows),
+        account_options=account_options,
+        year_options=years,
+        selected_account=str(account_id) if account_id else "all",
+        selected_year=str(year) if year is not None else "all",
+        has_any_statements=bool(accounts),
+    )
