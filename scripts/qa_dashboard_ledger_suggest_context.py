@@ -15,8 +15,10 @@ def main() -> None:
     init = (ROOT / "app/api/dashboard/__init__.py").read_text(encoding="utf-8")
     assert "def _default_suggest_year_month(" in led
     assert "def _suggest_context_idle(" in led
+    assert "def _suggest_context_from_batch(" in led
     assert "def _default_suggest_year_month(" not in init
     assert "def _suggest_context_idle(" not in init
+    assert "def _suggest_context_from_batch(" not in init
     from app.api.dashboard import _suggest_context_idle
     from app.api.dashboard.ledger import _suggest_context_idle as src
 
