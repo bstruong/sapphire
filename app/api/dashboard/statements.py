@@ -1,4 +1,4 @@
-"""Statements HTMX helpers + render (init still owns copies until wire PR)."""
+"""Statements HTMX helpers + render. Routes follow in later Bet 4.4 slices."""
 
 from __future__ import annotations
 
