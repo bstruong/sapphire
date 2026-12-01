@@ -14,6 +14,8 @@ def main() -> None:
     ov = (ROOT / "app/api/dashboard/overview.py").read_text(encoding="utf-8")
     init = (ROOT / "app/api/dashboard/__init__.py").read_text(encoding="utf-8")
     assert "def _overview_accounts" in ov and "def _sum_closing_for_liquidity" in ov
+    assert "def _parse_pie_year_month" in ov
+    assert "def _parse_pie_year_month" not in init
     assert "def _overview_accounts" not in init
     assert "from app.api.dashboard.overview import" in init
     from app.api.dashboard import _overview_accounts
