@@ -52,6 +52,24 @@ Any changes made to the codebase must strictly adhere to these invariants:
    - When Cloud-Build Mode is explicitly revoked, restore the prior rule: cloud agents plan/review/CI only; Tier-1 local harness implements.
    - TDD, coverage ≥90%, financial precision, fail-loud contracts, and zero PII/amount logging still gate every bet—Cloud-Build does not relax those invariants.
 
+## Where code goes (package map)
+
+Put new work in the existing domain packages — do **not** invent parallel trees.
+
+| Concern | Put it in |
+|---------|-----------|
+| Contracts / enums / taxonomy exceptions | `app/models/` |
+| SQL, connections, migrations, persist/read helpers | `app/db/` |
+| Ingest orchestration / adapters / PDF → raw | `app/pipeline/`, `app/adapters/`, `app/extraction/` |
+| Product features (labels, envelopes, budgets) | `app/spend/`, `app/budget/` |
+| HTMX dashboard + Jinja | `app/api/dashboard*` + `app/templates/` (+ `app/static/`) |
+| Format-only helpers (money display, charts SVG) | `app/presentation/` |
+| Frontier / orchestrator JSON + MCP | `app/routers/`, `app/mcp/` |
+
+**Dual HTTP trees:** `app/api/` is Vault ingest + HTMX dashboard (`routes.py`, `dashboard.py`, `schemas.py`); `app/routers/` is frontier/orchestrator JSON. Both are mounted from `app/api/app.py` — keep that split; do not merge into one MVC-shaped tree.
+
+**Skip forced Rails:** Do **not** introduce SQLAlchemy/ORM, `TimestampMixin`, Alembic timestamp migrations, `controllers/`/`views/`/`services/` renames, request-scoped `Depends(Session)` as default UoW, or seven REST actions per resource — keep psycopg + ordered `NNNN_*.sql`, domain packages, and action-oriented HTMX routes.
+
 ## Test-Driven Development (TDD) Mandate
 
 All feature development and adapter implementations must strictly adhere to Test-Driven Development (TDD):
