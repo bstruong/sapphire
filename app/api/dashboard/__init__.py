@@ -24,14 +24,14 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.api.dashboard.budget import router as budget_router
 from app.api.dashboard.ledger import (
-    _default_suggest_year_month,
     _ledger_block,
     _ledger_blocks_for_run,
     _ledger_blocks_recent,
     _optional_pie_year_month,
     _parse_optional_statement_id,
+    _render_ledger_html,
+    _render_suggest_panel,
     _suggest_context_from_batch,
-    _suggest_context_idle,
 )
 from app.api.dashboard.overview import (
     _overview_accounts,
@@ -90,42 +90,6 @@ def _render_dashboard() -> str:
     """Render the dashboard shell with the main pane prepopulated from Vault."""
     return env.get_template("dashboard.html").render(
         vault_pane_html=_render_overview_html(),
-    )
-
-
-def _render_suggest_panel(suggest: dict[str, Any]) -> str:
-    return env.get_template("ledger_suggest_panel.html").render(suggest=suggest)
-
-
-def _render_ledger_html(
-    *,
-    ledgers: list[dict[str, Any]],
-    run_id: UUID | None = None,
-    adapter_id: str | None = None,
-    back_href: str = "/api/v1/dashboard/overview",
-    back_label: str = "Back to overview",
-    suggest: dict[str, Any] | None = None,
-    suggest_statement_id: UUID | None = None,
-) -> str:
-    if not ledgers:
-        return env.get_template("ledger_empty.html").render()
-    year, month = _default_suggest_year_month(ledgers)
-    # Q3: statement ledger gets statement-scoped Suggest CTA; multi keeps month.
-    if suggest is not None:
-        suggest_ctx = suggest
-    elif suggest_statement_id is not None:
-        suggest_ctx = _suggest_context_idle(
-            year=year, month=month, statement_id=suggest_statement_id
-        )
-    else:
-        suggest_ctx = _suggest_context_idle(year=year, month=month)
-    return env.get_template("ledger_result.html").render(
-        ledgers=ledgers,
-        run_id=str(run_id) if run_id else None,
-        adapter_id=adapter_id or "",
-        back_href=back_href,
-        back_label=back_label,
-        suggest=suggest_ctx,
     )
 
 
