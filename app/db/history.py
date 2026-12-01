@@ -13,6 +13,7 @@ from uuid import UUID
 
 import psycopg
 
+from app.db.dates import calendar_month_bounds
 from app.models.enums import AccountDomain, TransactionCategory
 from app.models.exceptions import PersistenceError, TokenError
 
@@ -311,12 +312,7 @@ def _month_bounds(year: int, month: int) -> tuple[date, date]:
         raise TypeError("year and month must be int")
     if month < 1 or month > 12:
         raise ValueError(f"month must be 1..12, got {month}")
-    start = date(year, month, 1)
-    if month == 12:
-        end = date(year + 1, 1, 1)
-    else:
-        end = date(year, month + 1, 1)
-    return start, end
+    return calendar_month_bounds(year, month)
 
 
 def list_available_spend_months(conn: psycopg.Connection) -> list[str]:
