@@ -6,6 +6,8 @@ import logging
 from typing import Any
 from uuid import UUID
 
+from app.api.dashboard.shared import env
+from app.budget.envelopes import ready_to_assign_cents
 from app.db.connection import get_db_connection
 from app.db.history import (
     list_account_balance_series,
@@ -21,7 +23,12 @@ from app.presentation.history_charts import (
     render_category_history_svg,
     render_spend_category_pie_svg,
 )
-from app.presentation.liquidity import liquidity_class_for_domain, liquidity_label
+from app.presentation.liquidity import (
+    LIQUIDITY_BROKERAGE,
+    LIQUIDITY_LIQUID,
+    liquidity_class_for_domain,
+    liquidity_label,
+)
 from app.presentation.money_format import format_usd_cents
 
 
@@ -228,3 +235,62 @@ def _overview_history_context(
         "pie_year_min": year_min,
         "pie_year_max": year_max,
     }
+
+
+def _render_overview_html(
+    *,
+    pie_year: int | None = None,
+    pie_month: int | None = None,
+) -> str:
+    """Templated account overview or empty state (never fake zero portfolio)."""
+    try:
+        accounts = _overview_accounts()
+        with get_db_connection() as conn:
+            available = ready_to_assign_cents(conn)
+        history = (
+            _overview_history_context(pie_year=pie_year, pie_month=pie_month)
+            if accounts
+            else None
+        )
+    except TokenError as exc:
+        logging.getLogger("app.api.dashboard.overview").warning(
+            "Dashboard overview rejected pie month",
+            extra={"error_type": type(exc).__name__},
+        )
+        return env.get_template("upload_error.html").render(
+            error_code="PIE_MONTH_INVALID",
+            detail=str(exc),
+        )
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger("app.api.dashboard.overview").error(
+            "Dashboard overview query failed",
+            extra={"error_type": type(exc).__name__},
+        )
+        return env.get_template("upload_error.html").render(
+            error_code="OVERVIEW_QUERY_FAILED",
+            detail="Could not load account overview from the Vault database.",
+        )
+    if not accounts:
+        return env.get_template("account_overview_empty.html").render()
+    liquid_closing = _sum_closing_for_liquidity(accounts, LIQUIDITY_LIQUID)
+    brokerage_closing = _sum_closing_for_liquidity(accounts, LIQUIDITY_BROKERAGE)
+    liquid_net = sum(
+        int(row["net_change_cents"])
+        for row in accounts
+        if row["liquidity_class"] == LIQUIDITY_LIQUID
+    )
+    last_row = max(accounts, key=lambda row: row["end_date"])
+    return env.get_template("account_overview.html").render(
+        accounts=accounts,
+        account_count=len(accounts),
+        liquid_closing_cents=liquid_closing,
+        liquid_net_change_cents=liquid_net,
+        brokerage_closing_cents=brokerage_closing,
+        ready_to_assign_cents=available,
+        last_statement={
+            "end_date": last_row["end_date"],
+            "institution": last_row["institution"],
+            "account_mask": last_row["account_mask"],
+        },
+        history=history,
+    )
