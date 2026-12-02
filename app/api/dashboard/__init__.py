@@ -16,8 +16,8 @@ from __future__ import annotations
 import logging
 import tempfile
 from pathlib import Path
-from typing import Annotated, Any
-from uuid import UUID, uuid4
+from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -32,8 +32,6 @@ from app.api.dashboard.ledger import (
     router as ledger_router,
 )
 from app.api.dashboard.overview import (
-    _overview_accounts,
-    _overview_history_context,
     _render_overview_html,
 )
 from app.api.dashboard.overview import (
