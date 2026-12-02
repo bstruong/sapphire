@@ -29,9 +29,11 @@ from app.api.dashboard.ledger import (
     _ledger_blocks_recent,
     _optional_pie_year_month,
     _parse_optional_statement_id,
+    _reload_suggest_panel,
     _render_ledger_html,
     _render_suggest_panel,
     _suggest_context_from_batch,
+    _suggest_error_response,
 )
 from app.api.dashboard.overview import (
     _overview_accounts,
@@ -70,7 +72,6 @@ from app.spend.categories import (
 from app.spend.suggest import (
     accept_all_rule_suggestions,
     accept_suggestion_group,
-    load_batch,
     reject_all_vault_suggestions,
     reject_suggestion_group,
     run_suggest,
@@ -300,62 +301,6 @@ async def post_ledger_spend_label(
             suggest_statement_id=stmt_uuid,
         )
     )
-
-
-def _suggest_error_response(exc: TokenError) -> HTMLResponse:
-    text = str(exc)
-    code = "SUGGEST_REJECTED"
-    if "PIE_MONTH_INVALID" in text:
-        code = "PIE_MONTH_INVALID"
-    elif "SUGGEST_SCOPE_REQUIRED" in text:
-        code = "SUGGEST_SCOPE_REQUIRED"
-    elif "STATEMENT_NOT_FOUND" in text:
-        code = "STATEMENT_NOT_FOUND"
-    elif "SPEND_CATEGORY_UNKNOWN" in text:
-        code = "SPEND_CATEGORY_UNKNOWN"
-    elif "OPAQUE_PAYEE_INELIGIBLE" in text:
-        code = "OPAQUE_PAYEE_INELIGIBLE"
-    elif "SUGGEST_BATCH_NOT_FOUND" in text:
-        code = "SUGGEST_BATCH_NOT_FOUND"
-    elif "SUGGEST_GROUP_NOT_FOUND" in text:
-        code = "SUGGEST_GROUP_NOT_FOUND"
-    logger.warning(
-        "Spend suggest action rejected",
-        extra={"error_code": code, "error_type": type(exc).__name__},
-    )
-    return HTMLResponse(
-        content=env.get_template("upload_error.html").render(
-            error_code=code,
-            detail=text,
-        ),
-        status_code=status.HTTP_400_BAD_REQUEST,
-    )
-
-
-def _reload_suggest_panel(
-    *,
-    batch_id: UUID,
-    pie_year: str,
-    pie_month: str,
-    statement_id_raw: str,
-    vault_available: str,
-) -> dict[str, Any]:
-    """Shared Accept/Reject panel reload (Q4: prefer statement when present)."""
-    stmt = _parse_optional_statement_id(statement_id_raw)
-    year, month = _optional_pie_year_month(pie_year, pie_month)
-    vault_up = vault_available.strip() == "1"
-    with get_db_connection() as conn:
-        categories = list_spend_categories(conn)
-        batch = load_batch(
-            conn,
-            batch_id=batch_id,
-            year=year,
-            month=month,
-            statement_id=stmt,
-            vault_available=vault_up,
-            vault_skipped_reason=None if vault_up else "jarvis_unavailable",
-        )
-        return _suggest_context_from_batch(batch, categories=categories)
 
 
 @dashboard_api.post(
