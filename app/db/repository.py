@@ -8,6 +8,9 @@ from uuid import UUID
 
 import psycopg
 
+from app.db.account_writes import (  # noqa: F401 — Bet 8 re-exports
+    get_or_create_account,
+)
 from app.db.raw_persist import (  # noqa: F401 — Bet 8 re-exports
     persist_extraction_run,
     persist_raw_extraction,
@@ -43,8 +46,6 @@ from app.models.canonical import (
 )
 from app.models.enums import (
     AccountDomain,
-    AccountType,
-    CurrencyCode,
     RunStatus,
 )
 from app.models.exceptions import PersistenceError
@@ -53,47 +54,6 @@ logger = logging.getLogger(__name__)
 
 
 # ── Raw Extraction Persistence (Append-Only) ──────────────────────────
-
-
-def get_or_create_account(conn: psycopg.Connection, account: Account) -> Account:
-    """Find existing account by (institution, account_mask, account_type) or insert new account."""
-    select_query = """
-    SELECT account_id, institution, account_mask, account_domain, account_type, currency
-    FROM accounts
-    WHERE institution = %s AND account_mask = %s AND account_type = %s;
-    """
-    with conn.cursor() as cur:
-        cur.execute(
-            select_query,
-            (account.institution, account.account_mask, account.account_type.value),
-        )
-        row = cur.fetchone()
-        if row:
-            return Account(
-                account_id=UUID(str(row[0])),
-                institution=str(row[1]),
-                account_mask=str(row[2]),
-                account_domain=AccountDomain(str(row[3])),
-                account_type=AccountType(str(row[4])),
-                currency=CurrencyCode(str(row[5])),
-            )
-
-        insert_query = """
-        INSERT INTO accounts (account_id, institution, account_mask, account_domain, account_type, currency)
-        VALUES (%s, %s, %s, %s, %s, %s);
-        """
-        cur.execute(
-            insert_query,
-            (
-                str(account.account_id),
-                account.institution,
-                account.account_mask,
-                account.account_domain.value,
-                account.account_type.value,
-                account.currency.value,
-            ),
-        )
-        return account
 
 
 def persist_canonical_statement(
