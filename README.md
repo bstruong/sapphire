@@ -1,8 +1,18 @@
 # SAPPHIRE
 
-**SAPPHIRE** is a mathematically rigorous, fail-loud financial document extraction and reconciliation pipeline.
+![CI](https://github.com/bstruong/sapphire/actions/workflows/ci.yml/badge.svg)
 
-It enforces strict financial invariants, closed canonical schemas, and zero-PII egress to external models. Raw, ragged PDF statement data becomes balanced, integer-cents ledger records inside a single **Vault** deployable (Postgres + FastAPI + HTMX).
+**SAPPHIRE** turns bank and card PDF statements into balanced integer-cent ledger records inside a fail-loud Vault (Postgres + FastAPI + HTMX), with zero raw-statement egress to cloud models.
+
+**Stack:** Python 3.12, FastAPI, Postgres (psycopg), HTMX/Jinja, pdfplumber, pytest (≥90% coverage gate), optional local OpenAI-compatible inference for Vault-side PII strip.
+
+| Works today | In progress |
+|-------------|-------------|
+| Chase card + Schwab checking adapters, ingest API, HTMX dashboard, Tier-2 MCP aggregates, Docker Compose health | Shape Up bets under `docs/specs/` (category spend pie, bulk label suggest, dashboard refactors) |
+
+**CI gate:** PR required checks are lint, format, and coverage ≥90% on touched app paths. Mutation testing runs on Watchtower `main` only and is **not** a PR blocker.
+
+**Interview / hiring demo:** [docs/demo.md](docs/demo.md) (5-minute fail-loud, integer cents, zero-PII egress script).
 
 ## Architecture
 
@@ -14,15 +24,15 @@ flowchart TD
   frontier -->|insights_HTMX| vault
 ```
 
-Two different “local model” questions — keep them separate:
+Two different “local model” questions: keep them separate:
 
 | Lane | Local models? | Why |
 |------|---------------|-----|
-| **Development (Cloud-Build)** | **No** — cloud agents shape/build code. No `pi-up.sh` / local coding LLM required. | Delivery process only. |
-| **Runtime (Vault / PII pipeline)** | **Yes** — models that see raw statements run **on the Vault** (or same trust boundary). | PII stripping / extraction must not send raw docs to cloud. |
+| **Development (Cloud-Build)** | **No**: cloud agents shape/build code. No `pi-up.sh` / local coding LLM required. | Delivery process only. |
+| **Runtime (Vault / PII pipeline)** | **Yes**: models that see raw statements run **on the Vault** (or same trust boundary). | PII stripping / extraction must not send raw docs to cloud. |
 
 - **Vault:** Owns PDFs, PII, ledgers, dashboard, MCP, and any local inference used for parse/strip.
-- **Frontier (optional):** Sees anonymous aggregates only—never raw statements or amounts in logs.
+- **Frontier (optional):** Sees anonymous aggregates only; never raw statements or amounts in logs.
 - **Not required:** a separate “AI Brain” workstation as a second product box. Local models are Vault-side runtime, not a parallel deploy to operate.
 
 ## Engineering Rigor
@@ -30,11 +40,9 @@ Two different “local model” questions — keep them separate:
 - **Financial Precision (`BIGINT`):** All money is integer cents. No floats for currency.
 - **Fail-loud contracts:** Schema drift, missing markers, and recon breaks raise explicit exceptions.
 - **TDD & coverage:** `uv run pytest --cov=app --cov-fail-under=90 -v` (≥90%).
-- **Mutation (Watchtower on main):** Path-filtered diff / critical-only via `.github/workflows/mutation-nightly.yml`—not a PR blocker; full allowlist is rare/opt-in.
+- **Mutation (Watchtower on main):** Path-filtered diff / critical-only via `.github/workflows/mutation-nightly.yml`; not a PR blocker; full allowlist is rare/opt-in.
 
 Planning uses Shape Up (`ARCH_PLAN.md`, `docs/specs/`). User-visible pitches must include shaping-phase wireframes under `docs/specs/visuals/`. Board sync: owner runs `gh auth refresh -s project,read:project` then `bash scripts/migrate_shape_up_github_project.sh` (no dedicated agent PAT).
-
-**Interview / hiring demo:** [docs/demo.md](docs/demo.md) — a 5-minute script (fail-loud, integer cents, zero-PII egress).
 
 ## Quick Start & Verification
 
@@ -102,12 +110,12 @@ Environment (see [`.env.example`](.env.example)):
 | Variable | Role | Default |
 |----------|------|---------|
 | `VAULT_INFERENCE_URL` | OpenAI-compatible base URL (`…/v1`) | `http://ai.watchtower.local/v1` |
-| `OPENAI_BASE_URL` / `LOCAL_LLM_URL` | Accepted aliases for the URL | — |
+| `OPENAI_BASE_URL` / `LOCAL_LLM_URL` | Accepted aliases for the URL | - |
 | `VAULT_INFERENCE_MODEL` | Default completion model | `qwen36-coder-hybrid` |
-| `LOCAL_LLM_MODEL` | Alias for the model | — |
+| `LOCAL_LLM_MODEL` | Alias for the model | - |
 | `VAULT_INFERENCE_TIMEOUT` | Seconds | `30.0` |
 
-Prefer Traefik ingress or loopback hostPort on the Watchtower node—not a LAN `:8080` hostPort. Exclusive GPU work uses `homelab-k3s/scripts/jarvis-lease.sh`. Do **not** wire JARVIS into ingest in this Quick Start; the client is the contract surface only.
+Prefer Traefik ingress or loopback hostPort on the Watchtower node; not a LAN `:8080` hostPort. Exclusive GPU work uses `homelab-k3s/scripts/jarvis-lease.sh`. Do **not** wire JARVIS into ingest in this Quick Start; the client is the contract surface only.
 
 ## Troubleshooting & Agent Runbooks
 
@@ -116,3 +124,7 @@ Prefer Traefik ingress or loopback hostPort on the Watchtower node—not a LAN `
 * **Main (Watchtower):** `.github/workflows/mutation-nightly.yml` runs path-filtered diff on push; `workflow_dispatch` defaults to critical-only; set `full_allowlist=true` for a rare full audit.
 * **Classic score:** `killed / (killed + survived)`. `no_tests` is a separate hard fail.
 * See `AGENTS.md` for full mutation and process rules.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

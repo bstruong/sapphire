@@ -14,10 +14,10 @@
     "has_payment_due": false,
     "has_minimum_payment": false,
     "has_payment_credits_label": false,
-    "has_purchases": true,
-    "has_payments": true,
+    "has_purchases": false,
+    "has_payments": false,
     "has_transactions_this_cycle": false,
-    "has_transactions": true,
+    "has_transactions": false,
     "has_merchant_txn_header": false,
     "has_opening_closing_date": false,
     "has_account_number_label": true,
@@ -35,9 +35,9 @@
     "has_transaction_activity_brokerage": false
   },
   "counts": {
-    "pii_token_count": 28,
-    "money_token_count": 41,
-    "char_count": 7557,
-    "line_count": 143
+    "pii_token_count": 1,
+    "money_token_count": 37,
+    "char_count": 1016,
+    "line_count": 27
   }
 }

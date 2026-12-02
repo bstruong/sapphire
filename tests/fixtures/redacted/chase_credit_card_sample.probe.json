@@ -23,11 +23,11 @@
     "has_account_number_label": true
   },
   "counts": {
-    "pii_token_count": 28,
-    "money_token_count": 18,
-    "char_count": 11207,
-    "line_count": 266
+    "pii_token_count": 1,
+    "money_token_count": 13,
+    "char_count": 545,
+    "line_count": 20
   },
   "source_kind": "pdf",
-  "source_opaque": "input_pdf"
+  "source_opaque": "synthetic_pdf"
 }
