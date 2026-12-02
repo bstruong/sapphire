@@ -9,6 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Form, Request, status
 from fastapi.responses import HTMLResponse
 
+from app.api.dashboard.forms import BudgetAssignForm, BudgetEnvelopeForm
 from app.api.dashboard.shared import _require_htmx, env
 from app.budget.envelopes import (
     assign_to_envelope,
@@ -86,13 +87,13 @@ def get_budget(request: Request) -> HTMLResponse:
 )
 def post_budget_envelope(
     request: Request,
-    name: Annotated[str, Form()],
+    form: Annotated[BudgetEnvelopeForm, Form()],
 ) -> HTMLResponse:
     """Create a named envelope (thin prerequisite for assign)."""
     _require_htmx(request)
     try:
         with get_db_connection() as conn:
-            create_envelope(conn, name=name)
+            create_envelope(conn, name=form.name)
     except TokenError as exc:
         return HTMLResponse(
             content=_render_budget_html(
@@ -111,15 +112,14 @@ def post_budget_envelope(
 )
 def post_budget_assign(
     request: Request,
-    envelope_id: Annotated[str, Form()],
-    amount_usd: Annotated[str, Form()],
+    form: Annotated[BudgetAssignForm, Form()],
 ) -> HTMLResponse:
     """Assign USD form amount into an envelope; return Budget fragment."""
     _require_htmx(request)
 
     try:
-        parsed_id = UUID(envelope_id.strip())
-        amount_cents = parse_usd_form_to_cents(amount_usd)
+        parsed_id = UUID(form.envelope_id.strip())
+        amount_cents = parse_usd_form_to_cents(form.amount_usd)
     except (TokenError, ValueError) as exc:
         logger.warning(
             "Budget assign rejected invalid input",
