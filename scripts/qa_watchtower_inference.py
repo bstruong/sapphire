@@ -218,9 +218,7 @@ def main() -> int:
     print("-" * 65)
 
     # 4.1 Unreachable host / port (always — offline-safe)
-    broken_client = VaultInferenceClient(
-        base_url="http://192.168.1.92:9999/v1", timeout=1.0
-    )
+    broken_client = VaultInferenceClient(base_url="http://127.0.0.1:9/v1", timeout=1.0)
     try:
         broken_client.get_models()
         report.record("Unreachable endpoint rejected loud", False)

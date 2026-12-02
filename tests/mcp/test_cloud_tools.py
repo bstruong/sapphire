@@ -66,6 +66,12 @@ class TestValidateCloudSql:
                 "SELECT description, COUNT(*) FROM transactions GROUP BY description;"
             )
 
+    def test_payee_column_denied(self):
+        with pytest.raises(CloudToolError, match="row-level column"):
+            _validate_cloud_sql(
+                "SELECT payee, COUNT(*) FROM transactions GROUP BY payee;"
+            )
+
     def test_injection_comment_raises(self):
         with pytest.raises(CloudToolError, match="injection"):
             _validate_cloud_sql("SELECT 1; -- malicious")
