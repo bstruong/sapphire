@@ -305,6 +305,7 @@ async def post_ledger_spend_label(
     "/ledger/suggest/accept-all-rules",
     response_class=HTMLResponse,
     responses={400: {"description": "Invalid batch or missing HTMX"}},
+    include_in_schema=False,
 )
 async def post_ledger_suggest_accept_all_rules(
     request: Request,
@@ -338,6 +339,7 @@ async def post_ledger_suggest_accept_all_rules(
     "/ledger/suggest/reject-all-vault",
     response_class=HTMLResponse,
     responses={400: {"description": "Invalid batch or missing HTMX"}},
+    include_in_schema=False,
 )
 async def post_ledger_suggest_reject_all_vault(
     request: Request,
