@@ -30,3 +30,24 @@ class SuggestAcceptForm(SuggestPanelForm):
 
 class SuggestRejectForm(SuggestPanelForm):
     group_key: str = ""
+
+
+class SpendLabelForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    transaction_id: str
+    statement_id: str
+    spend_category_slug: str = ""
+
+
+class BudgetEnvelopeForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+
+
+class BudgetAssignForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    envelope_id: str
+    amount_usd: str
