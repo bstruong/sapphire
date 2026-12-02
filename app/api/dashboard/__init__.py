@@ -93,6 +93,7 @@ def serve_dashboard() -> HTMLResponse:
     "/statements/{statement_id}",
     response_class=HTMLResponse,
     responses={400: {"description": "Unknown statement or missing HTMX"}},
+    include_in_schema=False,
 )
 async def get_statement_ledger(
     request: Request,
