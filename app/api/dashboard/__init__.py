@@ -37,14 +37,9 @@ from app.api.dashboard.statements import (
     router as statements_router,
 )
 from app.api.dashboard.upload import (
-    _parse_batch_item_dict,
-    _render_batch_result_html,
-)
-from app.api.dashboard.upload import (
     router as upload_router,
 )
 from app.mcp.cloud_tools import CloudToolError, get_financial_summary
-from app.pipeline.ingest_service import MAX_BATCH_FILES
 
 logger = logging.getLogger("app.api.dashboard")
 
@@ -118,53 +113,6 @@ async def analyze_question(
         )
 
     return HTMLResponse(content=_render_ledger_html(ledgers=ledgers))
-
-
-@dashboard_api.post(
-    "/upload-summary",
-    response_class=HTMLResponse,
-    responses={
-        400: {"description": "Malformed summary payload or missing HTMX"},
-    },
-)
-async def upload_summary_html(request: Request) -> HTMLResponse:
-    """Render the bulk upload result table from client-collected item JSON."""
-    _require_htmx(request)
-
-    try:
-        payload = await request.json()
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Upload summary payload must be valid JSON.",
-        ) from exc
-
-    if not isinstance(payload, dict) or "results" not in payload:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Upload summary requires a results array.",
-        )
-    raw_results = payload["results"]
-    if not isinstance(raw_results, list) or not raw_results:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Upload summary results must be a non-empty array.",
-        )
-    if len(raw_results) > MAX_BATCH_FILES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"At most {MAX_BATCH_FILES} results may be summarized.",
-        )
-
-    try:
-        results = [_parse_batch_item_dict(row) for row in raw_results]
-    except (ValueError, TypeError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Malformed upload summary row: {exc}",
-        ) from exc
-
-    return HTMLResponse(content=_render_batch_result_html(results))
 
 
 @dashboard_api.get(
