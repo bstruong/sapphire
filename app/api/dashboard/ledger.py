@@ -11,6 +11,12 @@ from uuid import UUID
 from fastapi import APIRouter, Form, Request, status
 from fastapi.responses import HTMLResponse
 
+from app.api.dashboard.forms import (
+    SuggestAcceptForm,
+    SuggestPanelForm,
+    SuggestRejectForm,
+    SuggestRunForm,
+)
 from app.api.dashboard.shared import _require_htmx, env
 from app.db.connection import get_db_connection
 from app.db.repository import (
@@ -392,15 +398,13 @@ def _reload_suggest_panel(
 )
 def post_ledger_suggest_run(
     request: Request,
-    pie_year: Annotated[str, Form()] = "",
-    pie_month: Annotated[str, Form()] = "",
-    statement_id: Annotated[str, Form()] = "",
+    form: Annotated[SuggestRunForm, Form()],
 ) -> HTMLResponse:
     """Stage rule (+ optional Vault) suggestions for month or statement scope."""
     _require_htmx(request)
     try:
-        stmt = _parse_optional_statement_id(statement_id)
-        year, month = _optional_pie_year_month(pie_year, pie_month)
+        stmt = _parse_optional_statement_id(form.statement_id)
+        year, month = _optional_pie_year_month(form.pie_year, form.pie_month)
         with get_db_connection() as conn:
             # Q4: prefer statement when dual scope is sent.
             batch = run_suggest(conn, year=year, month=month, statement_id=stmt)
@@ -418,28 +422,22 @@ def post_ledger_suggest_run(
 )
 def post_ledger_suggest_accept(
     request: Request,
-    batch_id: Annotated[str, Form()] = "",
-    group_key: Annotated[str, Form()] = "",
-    slug: Annotated[str, Form()] = "",
-    pie_year: Annotated[str, Form()] = "",
-    pie_month: Annotated[str, Form()] = "",
-    statement_id: Annotated[str, Form()] = "",
-    vault_available: Annotated[str, Form()] = "0",
+    form: Annotated[SuggestAcceptForm, Form()],
 ) -> HTMLResponse:
     """Accept one suggestion group; rewrite panel from remaining staging."""
     _require_htmx(request)
     try:
-        bid = UUID(batch_id.strip())
+        bid = UUID(form.batch_id.strip())
         with get_db_connection() as conn:
             accept_suggestion_group(
-                conn, batch_id=bid, group_key=group_key.strip(), slug=slug
+                conn, batch_id=bid, group_key=form.group_key.strip(), slug=form.slug
             )
         ctx = _reload_suggest_panel(
             batch_id=bid,
-            pie_year=pie_year,
-            pie_month=pie_month,
-            statement_id_raw=statement_id,
-            vault_available=vault_available,
+            pie_year=form.pie_year,
+            pie_month=form.pie_month,
+            statement_id_raw=form.statement_id,
+            vault_available=form.vault_available,
         )
     except (TokenError, ValueError) as exc:
         if isinstance(exc, ValueError):
@@ -455,25 +453,22 @@ def post_ledger_suggest_accept(
 )
 def post_ledger_suggest_reject(
     request: Request,
-    batch_id: Annotated[str, Form()] = "",
-    group_key: Annotated[str, Form()] = "",
-    pie_year: Annotated[str, Form()] = "",
-    pie_month: Annotated[str, Form()] = "",
-    statement_id: Annotated[str, Form()] = "",
-    vault_available: Annotated[str, Form()] = "0",
+    form: Annotated[SuggestRejectForm, Form()],
 ) -> HTMLResponse:
     """Reject one suggestion group (staging only)."""
     _require_htmx(request)
     try:
-        bid = UUID(batch_id.strip())
+        bid = UUID(form.batch_id.strip())
         with get_db_connection() as conn:
-            reject_suggestion_group(conn, batch_id=bid, group_key=group_key.strip())
+            reject_suggestion_group(
+                conn, batch_id=bid, group_key=form.group_key.strip()
+            )
         ctx = _reload_suggest_panel(
             batch_id=bid,
-            pie_year=pie_year,
-            pie_month=pie_month,
-            statement_id_raw=statement_id,
-            vault_available=vault_available,
+            pie_year=form.pie_year,
+            pie_month=form.pie_month,
+            statement_id_raw=form.statement_id,
+            vault_available=form.vault_available,
         )
     except (TokenError, ValueError) as exc:
         if isinstance(exc, ValueError):
@@ -489,24 +484,20 @@ def post_ledger_suggest_reject(
 )
 def post_ledger_suggest_accept_all_rules(
     request: Request,
-    batch_id: Annotated[str, Form()] = "",
-    pie_year: Annotated[str, Form()] = "",
-    pie_month: Annotated[str, Form()] = "",
-    statement_id: Annotated[str, Form()] = "",
-    vault_available: Annotated[str, Form()] = "0",
+    form: Annotated[SuggestPanelForm, Form()],
 ) -> HTMLResponse:
     """Accept every staged rule group. Never bulk-accepts Vault."""
     _require_htmx(request)
     try:
-        bid = UUID(batch_id.strip())
+        bid = UUID(form.batch_id.strip())
         with get_db_connection() as conn:
             accept_all_rule_suggestions(conn, batch_id=bid)
         ctx = _reload_suggest_panel(
             batch_id=bid,
-            pie_year=pie_year,
-            pie_month=pie_month,
-            statement_id_raw=statement_id,
-            vault_available=vault_available,
+            pie_year=form.pie_year,
+            pie_month=form.pie_month,
+            statement_id_raw=form.statement_id,
+            vault_available=form.vault_available,
         )
     except (TokenError, ValueError) as exc:
         if isinstance(exc, ValueError):
@@ -522,24 +513,20 @@ def post_ledger_suggest_accept_all_rules(
 )
 def post_ledger_suggest_reject_all_vault(
     request: Request,
-    batch_id: Annotated[str, Form()] = "",
-    pie_year: Annotated[str, Form()] = "",
-    pie_month: Annotated[str, Form()] = "",
-    statement_id: Annotated[str, Form()] = "",
-    vault_available: Annotated[str, Form()] = "0",
+    form: Annotated[SuggestPanelForm, Form()],
 ) -> HTMLResponse:
     """Drop all Vault-staged suggestions for the batch."""
     _require_htmx(request)
     try:
-        bid = UUID(batch_id.strip())
+        bid = UUID(form.batch_id.strip())
         with get_db_connection() as conn:
             reject_all_vault_suggestions(conn, batch_id=bid)
         ctx = _reload_suggest_panel(
             batch_id=bid,
-            pie_year=pie_year,
-            pie_month=pie_month,
-            statement_id_raw=statement_id,
-            vault_available=vault_available,
+            pie_year=form.pie_year,
+            pie_month=form.pie_month,
+            statement_id_raw=form.statement_id,
+            vault_available=form.vault_available,
         )
     except (TokenError, ValueError) as exc:
         if isinstance(exc, ValueError):
