@@ -187,6 +187,7 @@ async def get_statement_ledger(
     "/ledger/label",
     response_class=HTMLResponse,
     responses={400: {"description": "Unknown slug/txn, or missing HTMX"}},
+    include_in_schema=False,
 )
 async def post_ledger_spend_label(
     request: Request,
