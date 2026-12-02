@@ -1,5 +1,7 @@
 """Ledger HTMX surface helpers and suggest routes (label/ledger routes follow)."""
 
+# Bet 5: prefer sync route handlers for sync DB work (no event-loop blocking).
+
 from __future__ import annotations
 
 import logging
@@ -388,7 +390,7 @@ def _reload_suggest_panel(
     response_class=HTMLResponse,
     responses={400: {"description": "Invalid scope or missing HTMX"}},
 )
-async def post_ledger_suggest_run(
+def post_ledger_suggest_run(
     request: Request,
     pie_year: Annotated[str, Form()] = "",
     pie_month: Annotated[str, Form()] = "",
@@ -414,7 +416,7 @@ async def post_ledger_suggest_run(
     response_class=HTMLResponse,
     responses={400: {"description": "Invalid accept payload or missing HTMX"}},
 )
-async def post_ledger_suggest_accept(
+def post_ledger_suggest_accept(
     request: Request,
     batch_id: Annotated[str, Form()] = "",
     group_key: Annotated[str, Form()] = "",
@@ -451,7 +453,7 @@ async def post_ledger_suggest_accept(
     response_class=HTMLResponse,
     responses={400: {"description": "Invalid reject payload or missing HTMX"}},
 )
-async def post_ledger_suggest_reject(
+def post_ledger_suggest_reject(
     request: Request,
     batch_id: Annotated[str, Form()] = "",
     group_key: Annotated[str, Form()] = "",
@@ -485,7 +487,7 @@ async def post_ledger_suggest_reject(
     response_class=HTMLResponse,
     responses={400: {"description": "Invalid batch or missing HTMX"}},
 )
-async def post_ledger_suggest_accept_all_rules(
+def post_ledger_suggest_accept_all_rules(
     request: Request,
     batch_id: Annotated[str, Form()] = "",
     pie_year: Annotated[str, Form()] = "",
@@ -518,7 +520,7 @@ async def post_ledger_suggest_accept_all_rules(
     response_class=HTMLResponse,
     responses={400: {"description": "Invalid batch or missing HTMX"}},
 )
-async def post_ledger_suggest_reject_all_vault(
+def post_ledger_suggest_reject_all_vault(
     request: Request,
     batch_id: Annotated[str, Form()] = "",
     pie_year: Annotated[str, Form()] = "",
@@ -551,7 +553,7 @@ async def post_ledger_suggest_reject_all_vault(
     response_class=HTMLResponse,
     responses={400: {"description": "Unknown slug/txn, or missing HTMX"}},
 )
-async def post_ledger_spend_label(
+def post_ledger_spend_label(
     request: Request,
     transaction_id: Annotated[str, Form()],
     statement_id: Annotated[str, Form()],
