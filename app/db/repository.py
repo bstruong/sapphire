@@ -9,6 +9,7 @@ from uuid import UUID
 import psycopg
 
 from app.db.statement_reads import (  # noqa: F401 — Bet 8 re-exports
+    _load_statement_summary,
     _row_to_statement_tuple,
     get_run_statements,
     get_statement_holdings,
@@ -679,89 +680,7 @@ def get_canonical_statement(
             net_change_cents=int(s_row[8]),
         )
 
-        # Check depository sidecar
-        cur.execute(
-            "SELECT statement_id, deposits_cents, withdrawals_cents, interest_paid_cents, fees_cents FROM statement_depository_summaries WHERE statement_id = %s;",
-            (str(statement_id),),
-        )
-        dep_row = cur.fetchone()
-        summary: DepositorySummary | CreditCardSummary | BrokerageSummary
-        if dep_row:
-            summary = DepositorySummary(
-                statement_id=UUID(str(dep_row[0])),
-                deposits_cents=int(dep_row[1]),
-                withdrawals_cents=int(dep_row[2]),
-                interest_paid_cents=int(dep_row[3]),
-                fees_cents=int(dep_row[4]),
-            )
-        else:
-            cur.execute(
-                """
-                SELECT statement_id, previous_balance_cents, payments_credits_cents,
-                       purchases_cents, cash_advances_cents, balance_transfers_cents,
-                       fees_charged_cents, interest_charged_cents, new_balance_cents,
-                       minimum_payment_due_cents, payment_due_date
-                FROM statement_credit_summaries WHERE statement_id = %s;
-                """,
-                (str(statement_id),),
-            )
-            card_row = cur.fetchone()
-            if card_row:
-                summary = CreditCardSummary(
-                    statement_id=UUID(str(card_row[0])),
-                    previous_balance_cents=int(card_row[1]),
-                    payments_credits_cents=int(card_row[2]),
-                    purchases_cents=int(card_row[3]),
-                    cash_advances_cents=int(card_row[4]),
-                    balance_transfers_cents=int(card_row[5]),
-                    fees_charged_cents=int(card_row[6]),
-                    interest_charged_cents=int(card_row[7]),
-                    new_balance_cents=int(card_row[8]),
-                    minimum_payment_due_cents=int(card_row[9]),
-                    payment_due_date=card_row[10],
-                )
-            else:
-                cur.execute(
-                    """
-                    SELECT statement_id, opening_cash_cents, closing_cash_cents,
-                           opening_portfolio_cents, closing_portfolio_cents,
-                           realized_gains_cents, unrealized_gains_cents,
-                           income_dividends_cents, transfers_in_cents, transfers_out_cents
-                    FROM statement_brokerage_summaries WHERE statement_id = %s;
-                    """,
-                    (str(statement_id),),
-                )
-                brok_row = cur.fetchone()
-                if not brok_row:
-                    raise PersistenceError(
-                        f"No sidecar found for statement {statement_id}"
-                    )
-                summary = BrokerageSummary(
-                    statement_id=UUID(str(brok_row[0])),
-                    opening_cash_cents=int(brok_row[1]),
-                    closing_cash_cents=int(brok_row[2]),
-                    opening_portfolio_cents=int(brok_row[3])
-                    if brok_row[3] is not None
-                    else None,
-                    closing_portfolio_cents=int(brok_row[4])
-                    if brok_row[4] is not None
-                    else None,
-                    realized_gains_cents=int(brok_row[5])
-                    if brok_row[5] is not None
-                    else None,
-                    unrealized_gains_cents=int(brok_row[6])
-                    if brok_row[6] is not None
-                    else None,
-                    income_dividends_cents=int(brok_row[7])
-                    if brok_row[7] is not None
-                    else None,
-                    transfers_in_cents=int(brok_row[8])
-                    if brok_row[8] is not None
-                    else None,
-                    transfers_out_cents=int(brok_row[9])
-                    if brok_row[9] is not None
-                    else None,
-                )
+        summary = _load_statement_summary(cur, statement_id)
 
         # Retrieve transactions
         cur.execute(
