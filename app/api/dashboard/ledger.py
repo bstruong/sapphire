@@ -655,3 +655,94 @@ async def post_ledger_spend_label(
             suggest_statement_id=stmt_uuid,
         )
     )
+
+
+@router.get(
+    "/statements/{statement_id}",
+    response_class=HTMLResponse,
+    responses={400: {"description": "Unknown statement or missing HTMX"}},
+)
+async def get_statement_ledger(
+    request: Request,
+    statement_id: UUID,
+) -> HTMLResponse:
+    """Drill-in: templated transaction ledger for one statement."""
+    _require_htmx(request)
+
+    # Query param `from` is reserved in Python; read it from the request.
+    origin = (request.query_params.get("from") or "").strip().lower()
+
+    logger.info(
+        "Dashboard statement drill-in",
+        extra={"statement_id": str(statement_id), "from_view": origin or "default"},
+    )
+
+    try:
+        with get_db_connection() as conn:
+            loaded = get_canonical_statement(conn, statement_id)
+            if loaded is None:
+                return HTMLResponse(
+                    content=env.get_template("upload_error.html").render(
+                        error_code="STATEMENT_NOT_FOUND",
+                        detail="No statement exists for the requested id.",
+                    ),
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            statement, _summary, transactions = loaded
+            account = None
+            for acc, stmt, _count in get_run_statements(conn, statement.run_id):
+                if stmt.statement_id == statement_id:
+                    account = acc
+                    break
+            if account is None:
+                return HTMLResponse(
+                    content=env.get_template("upload_error.html").render(
+                        error_code="STATEMENT_NOT_FOUND",
+                        detail="Statement account header could not be resolved.",
+                    ),
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            holdings = get_statement_holdings(conn, statement_id)
+            categories = list_spend_categories(conn)
+            labels = get_labels_by_transaction_ids(
+                conn, [txn.transaction_id for txn in transactions]
+            )
+            block = _ledger_block(
+                account,
+                statement,
+                transactions,
+                holdings,
+                spend_labels=labels,
+                spend_categories=categories,
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.error(
+            "Dashboard statement drill-in failed",
+            extra={"error_type": type(exc).__name__},
+        )
+        return HTMLResponse(
+            content=env.get_template("upload_error.html").render(
+                error_code="LEDGER_QUERY_FAILED",
+                detail="Could not load statement ledger from the Vault database.",
+            ),
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if origin == "history":
+        back_href = "/api/v1/dashboard/statements/history"
+        back_label = "Back to statement history"
+    elif origin == "statements":
+        back_href = "/api/v1/dashboard/statements"
+        back_label = "Back to statements"
+    else:
+        back_href = "/api/v1/dashboard/overview"
+        back_label = "Back to overview"
+
+    return HTMLResponse(
+        content=_render_ledger_html(
+            ledgers=[block],
+            back_href=back_href,
+            back_label=back_label,
+            suggest_statement_id=statement_id,
+        )
+    )
