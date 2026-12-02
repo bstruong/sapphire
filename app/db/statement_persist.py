@@ -6,11 +6,14 @@ temporary re-exports on ``app.db.repository``.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from uuid import UUID
 
 import psycopg
 
+from app.db.account_writes import get_or_create_account
+from app.db.raw_persist import update_run_status
 from app.models.canonical import (
     Account,
     BrokerageSummary,
@@ -20,8 +23,10 @@ from app.models.canonical import (
     DepositorySummary,
     Holding,
 )
-from app.models.enums import AccountDomain
+from app.models.enums import AccountDomain, RunStatus
 from app.models.exceptions import PersistenceError
+
+logger = logging.getLogger(__name__)
 
 
 def _validate_canonical_persist(
@@ -237,3 +242,32 @@ def _insert_canonical_rows(
                 holding.cost_basis_cents,
             ),
         )
+
+
+def persist_canonical_statement(
+    conn: psycopg.Connection,
+    account: Account,
+    statement: CanonicalStatement,
+    summary: DepositorySummary | CreditCardSummary | BrokerageSummary,
+    transactions: Sequence[CanonicalTransaction],
+    holdings: Sequence[Holding] = (),
+) -> None:
+    """Atomically persist statement, domain sidecar, transactions, and holdings."""
+    _validate_canonical_persist(
+        conn, account, statement, summary, transactions, holdings
+    )
+    persisted_account = get_or_create_account(conn, account)
+    with conn.cursor() as cur:
+        _insert_canonical_rows(
+            cur,
+            persisted_account.account_id,
+            statement,
+            summary,
+            transactions,
+            holdings,
+        )
+    update_run_status(conn, statement.run_id, RunStatus.CANONICAL_PERSISTED)
+    logger.info(
+        "Canonical statement persisted successfully",
+        extra={"statement_id": str(statement.statement_id)},
+    )
