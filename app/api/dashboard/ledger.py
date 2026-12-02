@@ -28,9 +28,11 @@ from app.spend.categories import (
 )
 from app.spend.suggest import (
     SuggestBatch,
+    accept_all_rule_suggestions,
     accept_suggestion_group,
     load_batch,
     month_scope_counts,
+    reject_all_vault_suggestions,
     reject_suggestion_group,
     run_suggest,
     statement_scope_counts,
@@ -462,6 +464,72 @@ async def post_ledger_suggest_reject(
         bid = UUID(batch_id.strip())
         with get_db_connection() as conn:
             reject_suggestion_group(conn, batch_id=bid, group_key=group_key.strip())
+        ctx = _reload_suggest_panel(
+            batch_id=bid,
+            pie_year=pie_year,
+            pie_month=pie_month,
+            statement_id_raw=statement_id,
+            vault_available=vault_available,
+        )
+    except (TokenError, ValueError) as exc:
+        if isinstance(exc, ValueError):
+            return _suggest_error_response(TokenError(f"Invalid batch_id: {exc}"))
+        return _suggest_error_response(exc)
+    return HTMLResponse(content=_render_suggest_panel(ctx))
+
+
+@router.post(
+    "/ledger/suggest/accept-all-rules",
+    response_class=HTMLResponse,
+    responses={400: {"description": "Invalid batch or missing HTMX"}},
+)
+async def post_ledger_suggest_accept_all_rules(
+    request: Request,
+    batch_id: Annotated[str, Form()] = "",
+    pie_year: Annotated[str, Form()] = "",
+    pie_month: Annotated[str, Form()] = "",
+    statement_id: Annotated[str, Form()] = "",
+    vault_available: Annotated[str, Form()] = "0",
+) -> HTMLResponse:
+    """Accept every staged rule group. Never bulk-accepts Vault."""
+    _require_htmx(request)
+    try:
+        bid = UUID(batch_id.strip())
+        with get_db_connection() as conn:
+            accept_all_rule_suggestions(conn, batch_id=bid)
+        ctx = _reload_suggest_panel(
+            batch_id=bid,
+            pie_year=pie_year,
+            pie_month=pie_month,
+            statement_id_raw=statement_id,
+            vault_available=vault_available,
+        )
+    except (TokenError, ValueError) as exc:
+        if isinstance(exc, ValueError):
+            return _suggest_error_response(TokenError(f"Invalid batch_id: {exc}"))
+        return _suggest_error_response(exc)
+    return HTMLResponse(content=_render_suggest_panel(ctx))
+
+
+@router.post(
+    "/ledger/suggest/reject-all-vault",
+    response_class=HTMLResponse,
+    responses={400: {"description": "Invalid batch or missing HTMX"}},
+)
+async def post_ledger_suggest_reject_all_vault(
+    request: Request,
+    batch_id: Annotated[str, Form()] = "",
+    pie_year: Annotated[str, Form()] = "",
+    pie_month: Annotated[str, Form()] = "",
+    statement_id: Annotated[str, Form()] = "",
+    vault_available: Annotated[str, Form()] = "0",
+) -> HTMLResponse:
+    """Drop all Vault-staged suggestions for the batch."""
+    _require_htmx(request)
+    try:
+        bid = UUID(batch_id.strip())
+        with get_db_connection() as conn:
+            reject_all_vault_suggestions(conn, batch_id=bid)
         ctx = _reload_suggest_panel(
             batch_id=bid,
             pie_year=pie_year,
