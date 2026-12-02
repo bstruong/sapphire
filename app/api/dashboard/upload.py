@@ -1,8 +1,5 @@
-"""Upload HTMX helpers (batch/progress). Routes follow later."""
-
-from __future__ import annotations
-
 import logging
+import tempfile
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -10,12 +7,22 @@ from uuid import UUID
 from fastapi import APIRouter, UploadFile, status
 from fastapi.responses import HTMLResponse
 
+from app.api.dashboard.ledger import (
+    _ledger_blocks_for_run,
+    _render_ledger_html,
+)
 from app.api.dashboard.overview import (
     _overview_accounts,
     _overview_history_context,
 )
 from app.api.dashboard.shared import env
-from app.pipeline.ingest_service import BatchItemResult
+from app.pipeline.ingest_service import (
+    BatchItemResult,
+    IngestFailure,
+    IngestSuccess,
+    ingest_pdf_batch,
+    ingest_pdf_path,
+)
 
 logger = logging.getLogger("app.api.dashboard.upload")
 
@@ -148,4 +155,64 @@ def _parse_batch_item_dict(raw: Any) -> BatchItemResult:
         error_code=error_code,
         detail=detail,
         adapter_id=adapter_id,
+    )
+
+
+async def _ingest_upload_to_batch_item(upload: UploadFile) -> BatchItemResult:
+    safe_basename = Path(upload.filename or "upload.pdf").name
+    content = await upload.read()
+    suffix = ".pdf" if safe_basename.lower().endswith(".pdf") else ".bin"
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+        tmp.write(content)
+    try:
+        return ingest_pdf_batch([(tmp_path, safe_basename)])[0]
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink()
+
+
+async def _upload_single_statement_html(upload: UploadFile) -> HTMLResponse:
+    if not upload.filename or not upload.filename.lower().endswith(".pdf"):
+        return _upload_error_html(
+            "INVALID_FILE",
+            "Only PDF documents are supported for ingestion.",
+        )
+
+    content = await upload.read()
+    if not content:
+        return _upload_error_html(
+            "EMPTY_FILE",
+            "Uploaded file payload is empty.",
+        )
+    if not content.startswith(b"%PDF"):
+        return _upload_error_html(
+            "INVALID_PDF",
+            "Uploaded file is not a valid PDF binary.",
+        )
+
+    safe_basename = Path(upload.filename).name
+    logger.info(
+        "Dashboard statement upload",
+        extra={"original_basename": safe_basename, "byte_length": len(content)},
+    )
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+        tmp.write(content)
+
+    try:
+        result = ingest_pdf_path(tmp_path, safe_basename)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink()
+
+    if isinstance(result, IngestFailure):
+        return _upload_error_html(result.error_code, result.detail)
+
+    assert isinstance(result, IngestSuccess)
+    ledgers = _ledger_blocks_for_run(result.run_id)
+    return HTMLResponse(
+        content=_render_ledger_html(
+            ledgers=ledgers, run_id=result.run_id, adapter_id=result.adapter_id
+        )
     )
