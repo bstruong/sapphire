@@ -10,6 +10,8 @@ import psycopg
 
 from app.db.statement_reads import (  # noqa: F401 — Bet 8 re-exports
     _row_to_statement_tuple,
+    get_run_statements,
+    get_statement_holdings,
     list_accounts_with_statements,
     list_recent_statements,
     list_statement_history,
@@ -642,49 +644,6 @@ def get_raw_pages(conn: psycopg.Connection, run_id: UUID) -> list[RawPage]:
     return pages
 
 
-def get_run_statements(
-    conn: psycopg.Connection, run_id: UUID
-) -> list[tuple[Account, CanonicalStatement, int]]:
-    """Retrieve accounts, statements, and transaction counts for an extraction run."""
-    query = """
-    SELECT a.account_id, a.institution, a.account_mask, a.account_domain, a.account_type, a.currency,
-           s.statement_id, s.raw_payload_id, s.statement_start_date, s.statement_end_date,
-           s.opening_balance_cents, s.closing_balance_cents, s.net_change_cents,
-           (SELECT COUNT(*) FROM transactions t WHERE t.statement_id = s.statement_id) AS txn_count
-    FROM statements s
-    JOIN accounts a ON s.account_id = a.account_id
-    WHERE s.run_id = %s
-    ORDER BY s.statement_start_date ASC;
-    """
-    results: list[tuple[Account, CanonicalStatement, int]] = []
-    with conn.cursor() as cur:
-        cur.execute(query, (str(run_id),))
-        rows = cur.fetchall()
-        for r in rows:
-            acc = Account(
-                account_id=UUID(str(r[0])),
-                institution=str(r[1]),
-                account_mask=str(r[2]),
-                account_domain=AccountDomain(str(r[3])),
-                account_type=AccountType(str(r[4])),
-                currency=CurrencyCode(str(r[5])),
-            )
-            stmt = CanonicalStatement(
-                statement_id=UUID(str(r[6])),
-                account_id=UUID(str(r[0])),
-                run_id=run_id,
-                raw_payload_id=UUID(str(r[7])),
-                statement_start_date=r[8],
-                statement_end_date=r[9],
-                opening_balance_cents=int(r[10]),
-                closing_balance_cents=int(r[11]),
-                net_change_cents=int(r[12]),
-            )
-            txn_count = int(r[13])
-            results.append((acc, stmt, txn_count))
-    return results
-
-
 def get_canonical_statement(
     conn: psycopg.Connection, statement_id: UUID
 ) -> (
@@ -832,32 +791,3 @@ def get_canonical_statement(
             for t in txn_rows
         ]
         return statement, summary, txns
-
-
-def get_statement_holdings(
-    conn: psycopg.Connection, statement_id: UUID
-) -> list[Holding]:
-    """Return persisted positions for a statement, ordered by symbol."""
-    query = """
-    SELECT holding_id, statement_id, as_of_date, symbol, description,
-           quantity_nanos, market_value_cents, cost_basis_cents
-    FROM holdings
-    WHERE statement_id = %s
-    ORDER BY symbol ASC;
-    """
-    with conn.cursor() as cur:
-        cur.execute(query, (str(statement_id),))
-        rows = cur.fetchall()
-    return [
-        Holding(
-            holding_id=UUID(str(row[0])),
-            statement_id=UUID(str(row[1])),
-            as_of_date=row[2],
-            symbol=str(row[3]),
-            description=str(row[4]),
-            quantity_nanos=int(row[5]),
-            market_value_cents=int(row[6]),
-            cost_basis_cents=int(row[7]) if row[7] is not None else None,
-        )
-        for row in rows
-    ]
