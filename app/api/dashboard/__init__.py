@@ -27,10 +27,7 @@ from app.api.dashboard.ledger import (
     _ledger_block,
     _ledger_blocks_for_run,
     _ledger_blocks_recent,
-    _reload_suggest_panel,
     _render_ledger_html,
-    _render_suggest_panel,
-    _suggest_error_response,
 )
 from app.api.dashboard.ledger import (
     router as ledger_router,
@@ -68,10 +65,6 @@ from app.spend.categories import (
     get_labels_by_transaction_ids,
     list_spend_categories,
     set_manual_label,
-)
-from app.spend.suggest import (
-    accept_all_rule_suggestions,
-    reject_all_vault_suggestions,
 )
 
 logger = logging.getLogger("app.api.dashboard")
@@ -299,74 +292,6 @@ async def post_ledger_spend_label(
             suggest_statement_id=stmt_uuid,
         )
     )
-
-
-@dashboard_api.post(
-    "/ledger/suggest/accept-all-rules",
-    response_class=HTMLResponse,
-    responses={400: {"description": "Invalid batch or missing HTMX"}},
-    include_in_schema=False,
-)
-async def post_ledger_suggest_accept_all_rules(
-    request: Request,
-    batch_id: Annotated[str, Form()] = "",
-    pie_year: Annotated[str, Form()] = "",
-    pie_month: Annotated[str, Form()] = "",
-    statement_id: Annotated[str, Form()] = "",
-    vault_available: Annotated[str, Form()] = "0",
-) -> HTMLResponse:
-    """Accept every staged rule group. Never bulk-accepts Vault."""
-    _require_htmx(request)
-    try:
-        bid = UUID(batch_id.strip())
-        with get_db_connection() as conn:
-            accept_all_rule_suggestions(conn, batch_id=bid)
-        ctx = _reload_suggest_panel(
-            batch_id=bid,
-            pie_year=pie_year,
-            pie_month=pie_month,
-            statement_id_raw=statement_id,
-            vault_available=vault_available,
-        )
-    except (TokenError, ValueError) as exc:
-        if isinstance(exc, ValueError):
-            return _suggest_error_response(TokenError(f"Invalid batch_id: {exc}"))
-        return _suggest_error_response(exc)
-    return HTMLResponse(content=_render_suggest_panel(ctx))
-
-
-@dashboard_api.post(
-    "/ledger/suggest/reject-all-vault",
-    response_class=HTMLResponse,
-    responses={400: {"description": "Invalid batch or missing HTMX"}},
-    include_in_schema=False,
-)
-async def post_ledger_suggest_reject_all_vault(
-    request: Request,
-    batch_id: Annotated[str, Form()] = "",
-    pie_year: Annotated[str, Form()] = "",
-    pie_month: Annotated[str, Form()] = "",
-    statement_id: Annotated[str, Form()] = "",
-    vault_available: Annotated[str, Form()] = "0",
-) -> HTMLResponse:
-    """Drop all Vault-staged suggestions for the batch."""
-    _require_htmx(request)
-    try:
-        bid = UUID(batch_id.strip())
-        with get_db_connection() as conn:
-            reject_all_vault_suggestions(conn, batch_id=bid)
-        ctx = _reload_suggest_panel(
-            batch_id=bid,
-            pie_year=pie_year,
-            pie_month=pie_month,
-            statement_id_raw=statement_id,
-            vault_available=vault_available,
-        )
-    except (TokenError, ValueError) as exc:
-        if isinstance(exc, ValueError):
-            return _suggest_error_response(TokenError(f"Invalid batch_id: {exc}"))
-        return _suggest_error_response(exc)
-    return HTMLResponse(content=_render_suggest_panel(ctx))
 
 
 @dashboard_api.post(
