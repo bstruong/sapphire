@@ -1,9 +1,13 @@
-"""Ledger HTMX helpers (block builders). Suggest/routes follow in later Bet 4.5 slices."""
+"""Ledger HTMX surface helpers (blocks, suggest). Routes follow in later slices."""
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 from uuid import UUID
+
+from fastapi import APIRouter, status
+from fastapi.responses import HTMLResponse
 
 from app.api.dashboard.shared import env
 from app.db.connection import get_db_connection
@@ -24,9 +28,14 @@ from app.spend.categories import (
 )
 from app.spend.suggest import (
     SuggestBatch,
+    load_batch,
     month_scope_counts,
     statement_scope_counts,
 )
+
+logger = logging.getLogger("app.api.dashboard.ledger")
+
+router = APIRouter()
 
 
 def _ledger_block(
@@ -309,3 +318,59 @@ def _render_ledger_html(
         back_label=back_label,
         suggest=suggest_ctx,
     )
+
+
+def _suggest_error_response(exc: TokenError) -> HTMLResponse:
+    text = str(exc)
+    code = "SUGGEST_REJECTED"
+    if "PIE_MONTH_INVALID" in text:
+        code = "PIE_MONTH_INVALID"
+    elif "SUGGEST_SCOPE_REQUIRED" in text:
+        code = "SUGGEST_SCOPE_REQUIRED"
+    elif "STATEMENT_NOT_FOUND" in text:
+        code = "STATEMENT_NOT_FOUND"
+    elif "SPEND_CATEGORY_UNKNOWN" in text:
+        code = "SPEND_CATEGORY_UNKNOWN"
+    elif "OPAQUE_PAYEE_INELIGIBLE" in text:
+        code = "OPAQUE_PAYEE_INELIGIBLE"
+    elif "SUGGEST_BATCH_NOT_FOUND" in text:
+        code = "SUGGEST_BATCH_NOT_FOUND"
+    elif "SUGGEST_GROUP_NOT_FOUND" in text:
+        code = "SUGGEST_GROUP_NOT_FOUND"
+    logger.warning(
+        "Spend suggest action rejected",
+        extra={"error_code": code, "error_type": type(exc).__name__},
+    )
+    return HTMLResponse(
+        content=env.get_template("upload_error.html").render(
+            error_code=code,
+            detail=text,
+        ),
+        status_code=status.HTTP_400_BAD_REQUEST,
+    )
+
+
+def _reload_suggest_panel(
+    *,
+    batch_id: UUID,
+    pie_year: str,
+    pie_month: str,
+    statement_id_raw: str,
+    vault_available: str,
+) -> dict[str, Any]:
+    """Shared Accept/Reject panel reload (Q4: prefer statement when present)."""
+    stmt = _parse_optional_statement_id(statement_id_raw)
+    year, month = _optional_pie_year_month(pie_year, pie_month)
+    vault_up = vault_available.strip() == "1"
+    with get_db_connection() as conn:
+        categories = list_spend_categories(conn)
+        batch = load_batch(
+            conn,
+            batch_id=batch_id,
+            year=year,
+            month=month,
+            statement_id=stmt,
+            vault_available=vault_up,
+            vault_skipped_reason=None if vault_up else "jarvis_unavailable",
+        )
+        return _suggest_context_from_batch(batch, categories=categories)
