@@ -14,11 +14,9 @@ Playwright E2E; do not gate PRs on dashboard mutation kill rates.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import APIRouter, Form, HTTPException, Request, status
+from fastapi.responses import HTMLResponse
 
 from app.api.dashboard.budget import router as budget_router
 from app.api.dashboard.ledger import (
@@ -39,9 +37,6 @@ from app.api.dashboard.statements import (
     router as statements_router,
 )
 from app.api.dashboard.upload import (
-    _batch_item_to_dict,
-    _collect_upload_files,
-    _ingest_upload_to_batch_item,
     _parse_batch_item_dict,
     _render_batch_result_html,
 )
@@ -123,64 +118,6 @@ async def analyze_question(
         )
 
     return HTMLResponse(content=_render_ledger_html(ledgers=ledgers))
-
-
-@dashboard_api.post(
-    "/upload-item",
-    responses={
-        400: {"description": "Invalid upload, multi-file payload, or missing HTMX"},
-    },
-)
-async def upload_statement_item_json(
-    request: Request,
-    files: Annotated[list[UploadFile] | None, File()] = None,
-    file: Annotated[UploadFile | None, File()] = None,
-) -> JSONResponse:
-    """Ingest exactly one PDF and return a JSON batch item for progress UX.
-
-    Used by the dashboard sequential bulk loop (N of M). Failures are explicit
-    in the JSON body with taxonomy codes — never silently skipped.
-    """
-    _require_htmx(request)
-
-    uploads = await _collect_upload_files(files, file)
-    if not uploads:
-        return JSONResponse(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            content={
-                "ok": False,
-                "error_code": "MISSING_FILE",
-                "detail": "Choose a PDF statement to upload.",
-                "filename": "",
-                "statement_id": None,
-                "run_id": None,
-                "adapter_id": None,
-            },
-        )
-    if len(uploads) > 1:
-        return JSONResponse(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            content={
-                "ok": False,
-                "error_code": "TOO_MANY_FILES",
-                "detail": "upload-item accepts exactly one file per request.",
-                "filename": Path(uploads[0].filename or "upload.pdf").name,
-                "statement_id": None,
-                "run_id": None,
-                "adapter_id": None,
-            },
-        )
-
-    item = await _ingest_upload_to_batch_item(uploads[0])
-    logger.info(
-        "Dashboard upload-item completed",
-        extra={
-            "original_basename": item.filename,
-            "ok": item.ok,
-            "error_code": item.error_code,
-        },
-    )
-    return JSONResponse(content=_batch_item_to_dict(item))
 
 
 @dashboard_api.post(
