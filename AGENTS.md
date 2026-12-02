@@ -62,7 +62,7 @@ Put new work in the existing domain packages — do **not** invent parallel tree
 | SQL, connections, migrations, persist/read helpers | `app/db/` |
 | Ingest orchestration / adapters / PDF → raw | `app/pipeline/`, `app/adapters/`, `app/extraction/` |
 | Product features (labels, envelopes, budgets) | `app/spend/`, `app/budget/` |
-| HTMX dashboard + Jinja | `app/api/dashboard*` + `app/templates/` (+ `app/static/`) |
+| HTMX dashboard + Jinja | `app/api/dashboard*` + `app/templates/` (+ `app/static/`); `{% include %}` fragments use a `_` prefix (e.g. `_overview_history.html`) |
 | Format-only helpers (money display, charts SVG) | `app/presentation/` |
 | Frontier / orchestrator JSON + MCP | `app/routers/`, `app/mcp/` |
 

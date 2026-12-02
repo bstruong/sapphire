@@ -301,7 +301,7 @@ def _suggest_context_from_batch(
 
 
 def _render_suggest_panel(suggest: dict[str, Any]) -> str:
-    return env.get_template("ledger_suggest_panel.html").render(suggest=suggest)
+    return env.get_template("_ledger_suggest_panel.html").render(suggest=suggest)
 
 
 def _render_ledger_html(
