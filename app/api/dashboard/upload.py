@@ -1,3 +1,11 @@
+"""Upload HTMX surface.
+
+Hot ingest routes are **sync** so PDF/DB work does not block the event loop.
+Read upload bytes via ``UploadFile.file.read()``; do not ``await`` sync ingest.
+"""
+
+from __future__ import annotations
+
 import logging
 import tempfile
 from pathlib import Path
@@ -82,7 +90,7 @@ def _render_batch_result_html(results: list[BatchItemResult]) -> str:
     )
 
 
-async def _collect_upload_files(
+def _collect_upload_files(
     files: list[UploadFile] | None,
     file: UploadFile | None,
 ) -> list[UploadFile]:
@@ -159,9 +167,9 @@ def _parse_batch_item_dict(raw: Any) -> BatchItemResult:
     )
 
 
-async def _ingest_upload_to_batch_item(upload: UploadFile) -> BatchItemResult:
+def _ingest_upload_to_batch_item(upload: UploadFile) -> BatchItemResult:
     safe_basename = Path(upload.filename or "upload.pdf").name
-    content = await upload.read()
+    content = upload.file.read()
     suffix = ".pdf" if safe_basename.lower().endswith(".pdf") else ".bin"
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
         tmp_path = Path(tmp.name)
@@ -173,14 +181,14 @@ async def _ingest_upload_to_batch_item(upload: UploadFile) -> BatchItemResult:
             tmp_path.unlink()
 
 
-async def _upload_single_statement_html(upload: UploadFile) -> HTMLResponse:
+def _upload_single_statement_html(upload: UploadFile) -> HTMLResponse:
     if not upload.filename or not upload.filename.lower().endswith(".pdf"):
         return _upload_error_html(
             "INVALID_FILE",
             "Only PDF documents are supported for ingestion.",
         )
 
-    content = await upload.read()
+    content = upload.file.read()
     if not content:
         return _upload_error_html(
             "EMPTY_FILE",
@@ -224,13 +232,13 @@ async def _upload_single_statement_html(upload: UploadFile) -> HTMLResponse:
     response_class=HTMLResponse,
     responses={400: {"description": "Invalid upload or missing HTMX header"}},
 )
-async def upload_statement_html(
+def upload_statement_html(
     request: Request,
     files: Annotated[list[UploadFile] | None, File()] = None,
     file: Annotated[UploadFile | None, File()] = None,
 ) -> HTMLResponse:
     _require_htmx(request)
-    uploads = await _collect_upload_files(files, file)
+    uploads = _collect_upload_files(files, file)
     if not uploads:
         return _upload_error_html("MISSING_FILE", "Choose a PDF statement to upload.")
     if len(uploads) > MAX_BATCH_FILES:
@@ -240,7 +248,7 @@ async def upload_statement_html(
             f"(received {len(uploads)}).",
         )
     if len(uploads) == 1:
-        return await _upload_single_statement_html(uploads[0])
+        return _upload_single_statement_html(uploads[0])
     batch_id = str(uuid4())
     logger.info(
         "Dashboard bulk statement upload",
@@ -250,7 +258,7 @@ async def upload_statement_html(
     try:
         for upload in uploads:
             safe_basename = Path(upload.filename or "upload.pdf").name
-            content = await upload.read()
+            content = upload.file.read()
             logger.info(
                 "Dashboard bulk file received",
                 extra={
@@ -278,13 +286,13 @@ async def upload_statement_html(
         400: {"description": "Invalid upload, multi-file payload, or missing HTMX"},
     },
 )
-async def upload_statement_item_json(
+def upload_statement_item_json(
     request: Request,
     files: Annotated[list[UploadFile] | None, File()] = None,
     file: Annotated[UploadFile | None, File()] = None,
 ) -> JSONResponse:
     _require_htmx(request)
-    uploads = await _collect_upload_files(files, file)
+    uploads = _collect_upload_files(files, file)
     if not uploads:
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -311,7 +319,7 @@ async def upload_statement_item_json(
                 "adapter_id": None,
             },
         )
-    item = await _ingest_upload_to_batch_item(uploads[0])
+    item = _ingest_upload_to_batch_item(uploads[0])
     logger.info(
         "Dashboard upload-item completed",
         extra={
