@@ -7,13 +7,14 @@ temporary re-exports on ``app.db.repository``.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from uuid import UUID
 
 import psycopg
 
 from app.models.enums import RunStatus
 from app.models.exceptions import PersistenceError
-from app.models.raw import ExtractionRun, RawPayload
+from app.models.raw import ExtractionRun, RawExtraction, RawPage, RawPayload
 
 logger = logging.getLogger(__name__)
 
@@ -118,3 +119,71 @@ def update_run_status(
     """
     with conn.cursor() as cur:
         cur.execute(query, (status.value, error_code, error_message, str(run_id)))
+
+
+def persist_raw_pages(conn: psycopg.Connection, pages: Sequence[RawPage]) -> None:
+    """Insert raw pages and their tokens (strictly append-only)."""
+    page_query = """
+    INSERT INTO raw_pages (raw_page_id, run_id, page_number, page_text)
+    VALUES (%s, %s, %s, %s);
+    """
+    token_query = """
+    INSERT INTO raw_tokens (
+        raw_token_id, raw_page_id, token_kind, token_text,
+        x0_mp, y0_mp, x1_mp, y1_mp, table_index, row_index, col_index
+    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+    """
+    with conn.cursor() as cur:
+        for page in pages:
+            cur.execute(
+                page_query,
+                (
+                    str(page.raw_page_id),
+                    str(page.run_id),
+                    page.page_number,
+                    page.page_text,
+                ),
+            )
+            for token in page.tokens:
+                cur.execute(
+                    token_query,
+                    (
+                        str(token.raw_token_id),
+                        str(page.raw_page_id),
+                        token.token_kind,
+                        token.token_text,
+                        token.x0_mp,
+                        token.y0_mp,
+                        token.x1_mp,
+                        token.y1_mp,
+                        token.table_index,
+                        token.row_index,
+                        token.col_index,
+                    ),
+                )
+
+
+def persist_raw_extraction(conn: psycopg.Connection, extraction: RawExtraction) -> UUID:
+    """Atomically persist raw payload, run, pages, and tokens without monetary interpretation."""
+    actual_payload_id = persist_raw_payload(conn, extraction.payload)
+
+    # If payload previously existed under another ID, ensure run links to actual canonical payload ID
+    run = extraction.run
+    if run.raw_payload_id != actual_payload_id:
+        run = ExtractionRun(
+            run_id=run.run_id,
+            raw_payload_id=actual_payload_id,
+            adapter_id=run.adapter_id,
+            adapter_version=run.adapter_version,
+            started_at=run.started_at,
+            status=run.status,
+            error_code=run.error_code,
+            error_message=run.error_message,
+        )
+
+    persist_extraction_run(conn, run)
+    persist_raw_pages(conn, extraction.pages)
+    return run.run_id
+
+
+# ── Canonical Domain Persistence ───────────────────────────────────────
