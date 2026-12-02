@@ -12,6 +12,7 @@ from fastapi import APIRouter, Form, Request, status
 from fastapi.responses import HTMLResponse
 
 from app.api.dashboard.forms import (
+    SpendLabelForm,
     SuggestAcceptForm,
     SuggestPanelForm,
     SuggestRejectForm,
@@ -542,17 +543,15 @@ def post_ledger_suggest_reject_all_vault(
 )
 def post_ledger_spend_label(
     request: Request,
-    transaction_id: Annotated[str, Form()],
-    statement_id: Annotated[str, Form()],
-    spend_category_slug: Annotated[str, Form()] = "",
+    form: Annotated[SpendLabelForm, Form()],
 ) -> HTMLResponse:
     """Assign or clear a manual spend category on one ledger transaction."""
     _require_htmx(request)
 
     origin = (request.query_params.get("from") or "").strip().lower()
     try:
-        txn_uuid = UUID(transaction_id.strip())
-        stmt_uuid = UUID(statement_id.strip())
+        txn_uuid = UUID(form.transaction_id.strip())
+        stmt_uuid = UUID(form.statement_id.strip())
     except ValueError:
         return HTMLResponse(
             content=env.get_template("upload_error.html").render(
@@ -562,7 +561,7 @@ def post_ledger_spend_label(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    slug = spend_category_slug.strip()
+    slug = form.spend_category_slug.strip()
     try:
         with get_db_connection() as conn:
             if slug:
