@@ -22,6 +22,7 @@ from app.spend.categories import (
     list_spend_categories,
 )
 from app.spend.suggest import (
+    SuggestBatch,
     month_scope_counts,
     statement_scope_counts,
 )
@@ -222,4 +223,52 @@ def _suggest_context_idle(
         "rule_groups": [],
         "vault_groups": [],
         "categories": [{"slug": c.slug, "display_name": c.display_name} for c in cats],
+    }
+
+
+def _suggest_context_from_batch(
+    batch: SuggestBatch, *, categories: list[Any]
+) -> dict[str, Any]:
+    return {
+        "has_run": True,
+        "batch_id": str(batch.batch_id),
+        "pie_year": batch.pie_year if batch.pie_year is not None else "",
+        "pie_month": batch.pie_month if batch.pie_month is not None else "",
+        "statement_id": (
+            str(batch.statement_id) if batch.statement_id is not None else ""
+        ),
+        "unlabeled_count": batch.unlabeled_count,
+        "opaque_count": batch.opaque_count,
+        "suggestable_count": batch.suggestable_count,
+        "vault_available": batch.vault_available,
+        "vault_skipped_reason": batch.vault_skipped_reason,
+        "rule_groups": [
+            {
+                "group_key": g.group_key,
+                "payee_display": g.payee_display,
+                "proposed_slug": g.proposed_slug,
+                "display_name": g.display_name,
+                "origin": g.origin,
+                "evidence": g.evidence,
+                "txn_count": g.txn_count,
+                "abs_cents_total": g.abs_cents_total,
+            }
+            for g in batch.rule_groups
+        ],
+        "vault_groups": [
+            {
+                "group_key": g.group_key,
+                "payee_display": g.payee_display,
+                "proposed_slug": g.proposed_slug,
+                "display_name": g.display_name,
+                "origin": g.origin,
+                "evidence": g.evidence,
+                "txn_count": g.txn_count,
+                "abs_cents_total": g.abs_cents_total,
+            }
+            for g in batch.vault_groups
+        ],
+        "categories": [
+            {"slug": c.slug, "display_name": c.display_name} for c in categories
+        ],
     }
