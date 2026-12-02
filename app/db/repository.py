@@ -11,6 +11,7 @@ import psycopg
 from app.db.statement_reads import (  # noqa: F401 — Bet 8 re-exports
     _load_statement_summary,
     _row_to_statement_tuple,
+    get_canonical_statement,
     get_run_statements,
     get_statement_holdings,
     list_accounts_with_statements,
@@ -32,7 +33,6 @@ from app.models.enums import (
     AccountType,
     CurrencyCode,
     RunStatus,
-    TransactionCategory,
 )
 from app.models.exceptions import PersistenceError
 from app.models.raw import ExtractionRun, RawExtraction, RawPage, RawPayload, RawToken
@@ -643,70 +643,3 @@ def get_raw_pages(conn: psycopg.Connection, run_id: UUID) -> list[RawPage]:
                 )
             )
     return pages
-
-
-def get_canonical_statement(
-    conn: psycopg.Connection, statement_id: UUID
-) -> (
-    tuple[
-        CanonicalStatement,
-        DepositorySummary | CreditCardSummary | BrokerageSummary,
-        list[CanonicalTransaction],
-    ]
-    | None
-):
-    """Retrieve statement, matching sidecar, and transactions."""
-    statement_query = """
-    SELECT statement_id, account_id, run_id, raw_payload_id,
-           statement_start_date, statement_end_date,
-           opening_balance_cents, closing_balance_cents, net_change_cents
-    FROM statements
-    WHERE statement_id = %s;
-    """
-    with conn.cursor() as cur:
-        cur.execute(statement_query, (str(statement_id),))
-        s_row = cur.fetchone()
-        if not s_row:
-            return None
-        statement = CanonicalStatement(
-            statement_id=UUID(str(s_row[0])),
-            account_id=UUID(str(s_row[1])),
-            run_id=UUID(str(s_row[2])),
-            raw_payload_id=UUID(str(s_row[3])),
-            statement_start_date=s_row[4],
-            statement_end_date=s_row[5],
-            opening_balance_cents=int(s_row[6]),
-            closing_balance_cents=int(s_row[7]),
-            net_change_cents=int(s_row[8]),
-        )
-
-        summary = _load_statement_summary(cur, statement_id)
-
-        # Retrieve transactions
-        cur.execute(
-            """
-            SELECT transaction_id, statement_id, post_date, transaction_date,
-                   amount_cents, description, transaction_category, balance_after_cents,
-                   payee
-            FROM transactions
-            WHERE statement_id = %s
-            ORDER BY post_date ASC;
-            """,
-            (str(statement_id),),
-        )
-        txn_rows = cur.fetchall()
-        txns = [
-            CanonicalTransaction(
-                transaction_id=UUID(str(t[0])),
-                statement_id=UUID(str(t[1])),
-                post_date=t[2],
-                transaction_date=t[3],
-                amount_cents=int(t[4]),
-                description=str(t[5]),
-                transaction_category=TransactionCategory(str(t[6])),
-                balance_after_cents=int(t[7]) if t[7] is not None else None,
-                payee=str(t[8]) if t[8] is not None else None,
-            )
-            for t in txn_rows
-        ]
-        return statement, summary, txns
