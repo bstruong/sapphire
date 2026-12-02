@@ -8,9 +8,7 @@ from uuid import UUID
 
 import psycopg
 
-from app.db.account_writes import (  # noqa: F401 — Bet 8 re-exports
-    get_or_create_account,
-)
+from app.db.account_writes import get_or_create_account
 from app.db.raw_persist import (  # noqa: F401 — Bet 8 re-exports
     persist_extraction_run,
     persist_raw_extraction,
