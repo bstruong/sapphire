@@ -23,8 +23,10 @@ from app.presentation.liquidity import (
     liquidity_label,
 )
 from app.spend.categories import (
+    clear_manual_label,
     get_labels_by_transaction_ids,
     list_spend_categories,
+    set_manual_label,
 )
 from app.spend.suggest import (
     SuggestBatch,
@@ -542,3 +544,114 @@ async def post_ledger_suggest_reject_all_vault(
             return _suggest_error_response(TokenError(f"Invalid batch_id: {exc}"))
         return _suggest_error_response(exc)
     return HTMLResponse(content=_render_suggest_panel(ctx))
+
+
+@router.post(
+    "/ledger/label",
+    response_class=HTMLResponse,
+    responses={400: {"description": "Unknown slug/txn, or missing HTMX"}},
+)
+async def post_ledger_spend_label(
+    request: Request,
+    transaction_id: Annotated[str, Form()],
+    statement_id: Annotated[str, Form()],
+    spend_category_slug: Annotated[str, Form()] = "",
+) -> HTMLResponse:
+    """Assign or clear a manual spend category on one ledger transaction."""
+    _require_htmx(request)
+
+    origin = (request.query_params.get("from") or "").strip().lower()
+    try:
+        txn_uuid = UUID(transaction_id.strip())
+        stmt_uuid = UUID(statement_id.strip())
+    except ValueError:
+        return HTMLResponse(
+            content=env.get_template("upload_error.html").render(
+                error_code="INVALID_LABEL_IDS",
+                detail="transaction_id and statement_id must be UUIDs.",
+            ),
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    slug = spend_category_slug.strip()
+    try:
+        with get_db_connection() as conn:
+            if slug:
+                set_manual_label(conn, transaction_id=txn_uuid, slug=slug)
+            else:
+                clear_manual_label(conn, transaction_id=txn_uuid)
+            loaded = get_canonical_statement(conn, stmt_uuid)
+            if loaded is None:
+                return HTMLResponse(
+                    content=env.get_template("upload_error.html").render(
+                        error_code="STATEMENT_NOT_FOUND",
+                        detail="No statement exists for the requested id.",
+                    ),
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            statement, _summary, transactions = loaded
+            account = None
+            for acc, stmt, _count in get_run_statements(conn, statement.run_id):
+                if stmt.statement_id == stmt_uuid:
+                    account = acc
+                    break
+            if account is None:
+                return HTMLResponse(
+                    content=env.get_template("upload_error.html").render(
+                        error_code="STATEMENT_NOT_FOUND",
+                        detail="Statement account header could not be resolved.",
+                    ),
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            holdings = get_statement_holdings(conn, stmt_uuid)
+            categories = list_spend_categories(conn)
+            labels = get_labels_by_transaction_ids(
+                conn, [txn.transaction_id for txn in transactions]
+            )
+            block = _ledger_block(
+                account,
+                statement,
+                transactions,
+                holdings,
+                spend_labels=labels,
+                spend_categories=categories,
+            )
+    except TokenError as exc:
+        code = "SPEND_LABEL_REJECTED"
+        text = str(exc)
+        if "SPEND_CATEGORY_UNKNOWN" in text:
+            code = "SPEND_CATEGORY_UNKNOWN"
+        elif "TRANSACTION_NOT_FOUND" in text:
+            code = "TRANSACTION_NOT_FOUND"
+        elif "SPEND_CATEGORY_SLUG_REQUIRED" in text:
+            code = "SPEND_CATEGORY_SLUG_REQUIRED"
+        logger.warning(
+            "Spend label rejected",
+            extra={"error_code": code, "error_type": type(exc).__name__},
+        )
+        return HTMLResponse(
+            content=env.get_template("upload_error.html").render(
+                error_code=code,
+                detail=text,
+            ),
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if origin == "history":
+        back_href = "/api/v1/dashboard/statements/history"
+        back_label = "Back to statement history"
+    elif origin == "statements":
+        back_href = "/api/v1/dashboard/statements"
+        back_label = "Back to statements"
+    else:
+        back_href = "/api/v1/dashboard/overview"
+        back_label = "Back to overview"
+
+    return HTMLResponse(
+        content=_render_ledger_html(
+            ledgers=[block],
+            back_href=back_href,
+            back_label=back_label,
+            suggest_statement_id=stmt_uuid,
+        )
+    )
