@@ -14,10 +14,8 @@ Playwright E2E; do not gate PRs on dashboard mutation kill rates.
 from __future__ import annotations
 
 import logging
-import tempfile
 from pathlib import Path
 from typing import Annotated
-from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -46,14 +44,12 @@ from app.api.dashboard.upload import (
     _ingest_upload_to_batch_item,
     _parse_batch_item_dict,
     _render_batch_result_html,
-    _upload_error_html,
-    _upload_single_statement_html,
+)
+from app.api.dashboard.upload import (
+    router as upload_router,
 )
 from app.mcp.cloud_tools import CloudToolError, get_financial_summary
-from app.pipeline.ingest_service import (
-    MAX_BATCH_FILES,
-    ingest_pdf_batch,
-)
+from app.pipeline.ingest_service import MAX_BATCH_FILES
 
 logger = logging.getLogger("app.api.dashboard")
 
@@ -64,6 +60,7 @@ dashboard_api.include_router(overview_router)
 dashboard_api.include_router(budget_router)
 dashboard_api.include_router(statements_router)
 dashboard_api.include_router(ledger_router)
+dashboard_api.include_router(upload_router)
 
 
 def _render_dashboard() -> str:
@@ -126,77 +123,6 @@ async def analyze_question(
         )
 
     return HTMLResponse(content=_render_ledger_html(ledgers=ledgers))
-
-
-@dashboard_api.post(
-    "/upload",
-    response_class=HTMLResponse,
-    responses={
-        400: {"description": "Invalid upload or missing HTMX header"},
-    },
-)
-async def upload_statement_html(
-    request: Request,
-    files: Annotated[list[UploadFile] | None, File()] = None,
-    file: Annotated[UploadFile | None, File()] = None,
-) -> HTMLResponse:
-    """Ingest one or more PDFs via the dashboard.
-
-    One file keeps the existing ledger swap. Two or more return a batch
-    summary with per-file OK/FAIL (partial success). Sequential ingest only.
-    """
-    _require_htmx(request)
-
-    uploads = await _collect_upload_files(files, file)
-    if not uploads:
-        return _upload_error_html(
-            "MISSING_FILE",
-            "Choose a PDF statement to upload.",
-        )
-
-    if len(uploads) > MAX_BATCH_FILES:
-        return _upload_error_html(
-            "TOO_MANY_FILES",
-            f"At most {MAX_BATCH_FILES} files may be uploaded per request "
-            f"(received {len(uploads)}).",
-        )
-
-    # Single-file path: preserve ledger swap for demo continuity.
-    if len(uploads) == 1:
-        return await _upload_single_statement_html(uploads[0])
-
-    batch_id = str(uuid4())
-    logger.info(
-        "Dashboard bulk statement upload",
-        extra={"batch_id": batch_id, "file_count": len(uploads)},
-    )
-
-    temp_paths: list[tuple[Path, str]] = []
-    try:
-        for upload in uploads:
-            safe_basename = Path(upload.filename or "upload.pdf").name
-            content = await upload.read()
-            logger.info(
-                "Dashboard bulk file received",
-                extra={
-                    "batch_id": batch_id,
-                    "original_basename": safe_basename,
-                    "byte_length": len(content),
-                },
-            )
-            suffix = ".pdf" if safe_basename.lower().endswith(".pdf") else ".bin"
-            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-                tmp_path = Path(tmp.name)
-                tmp.write(content)
-            temp_paths.append((tmp_path, safe_basename))
-
-        results = ingest_pdf_batch(temp_paths)
-    finally:
-        for tmp_path, _name in temp_paths:
-            if tmp_path.exists():
-                tmp_path.unlink()
-
-    return HTMLResponse(content=_render_batch_result_html(results))
 
 
 @dashboard_api.post(
