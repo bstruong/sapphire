@@ -1,4 +1,4 @@
-"""Budget HTMX surface helpers (render). Routes follow in later Bet 4.3 slices."""
+"""Budget HTMX surface (Bet 5: sync handlers for sync DB work)."""
 
 from __future__ import annotations
 
@@ -66,7 +66,7 @@ def _render_budget_html(
     response_class=HTMLResponse,
     responses={400: {"description": "Requires HTMX or budget query failed"}},
 )
-async def get_budget(request: Request) -> HTMLResponse:
+def get_budget(request: Request) -> HTMLResponse:
     """Return the Budget / envelopes HTML fragment for Pane 2."""
     _require_htmx(request)
     logger.info("Dashboard budget pane requested", extra={"surface": "budget"})
@@ -84,7 +84,7 @@ async def get_budget(request: Request) -> HTMLResponse:
     response_class=HTMLResponse,
     responses={400: {"description": "Blank name or missing HTMX"}},
 )
-async def post_budget_envelope(
+def post_budget_envelope(
     request: Request,
     name: Annotated[str, Form()],
 ) -> HTMLResponse:
@@ -109,7 +109,7 @@ async def post_budget_envelope(
     response_class=HTMLResponse,
     responses={400: {"description": "Over-assign, invalid amount, or missing HTMX"}},
 )
-async def post_budget_assign(
+def post_budget_assign(
     request: Request,
     envelope_id: Annotated[str, Form()],
     amount_usd: Annotated[str, Form()],
