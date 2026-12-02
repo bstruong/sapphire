@@ -21,6 +21,7 @@ logger = logging.getLogger("app.api.dashboard.upload")
 
 router = APIRouter()
 
+
 def _upload_error_html(error_code: str, detail: str) -> HTMLResponse:
     return HTMLResponse(
         content=env.get_template("upload_error.html").render(
