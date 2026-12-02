@@ -15,17 +15,13 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Form, HTTPException, Request, status
+from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 from app.api.dashboard.audit import (
     router as audit_router,
 )
 from app.api.dashboard.budget import router as budget_router
-from app.api.dashboard.ledger import (
-    _ledger_blocks_recent,
-    _render_ledger_html,
-)
 from app.api.dashboard.ledger import (
     router as ledger_router,
 )
@@ -35,7 +31,7 @@ from app.api.dashboard.overview import (
 from app.api.dashboard.overview import (
     router as overview_router,
 )
-from app.api.dashboard.shared import _require_htmx, env
+from app.api.dashboard.shared import env
 from app.api.dashboard.statements import (
     router as statements_router,
 )
@@ -68,51 +64,3 @@ def serve_dashboard() -> HTMLResponse:
     """Serve the main HTMX dashboard with account overview prepopulated."""
     logger.info("Dashboard page requested", extra={"surface": "account_overview"})
     return HTMLResponse(content=_render_dashboard())
-
-
-@dashboard_api.post(
-    "/analyze",
-    response_class=HTMLResponse,
-    responses={
-        400: {"description": "Invalid or missing question"},
-    },
-)
-async def analyze_question(
-    request: Request,
-    question: str = Form(""),
-) -> HTMLResponse:
-    """Return templated latest Vault ledger (question kept for HTMX form compat).
-
-    Validates HTMX and non-empty question, then renders DB-backed ledger rows —
-    never hardcoded fake metrics.
-    """
-    _require_htmx(request)
-
-    stripped = question.strip() if question else ""
-    if not stripped:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Question must not be empty or whitespace.",
-        )
-
-    logger.info(
-        "Dashboard ledger request",
-        extra={"question_length": len(stripped)},
-    )
-
-    try:
-        ledgers = _ledger_blocks_recent(limit=5)
-    except Exception as exc:  # noqa: BLE001
-        logger.error(
-            "Dashboard ledger query failed",
-            extra={"error_type": type(exc).__name__},
-        )
-        return HTMLResponse(
-            content=env.get_template("upload_error.html").render(
-                error_code="LEDGER_QUERY_FAILED",
-                detail="Could not load statements from the Vault database.",
-            ),
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-
-    return HTMLResponse(content=_render_ledger_html(ledgers=ledgers))
