@@ -18,6 +18,9 @@ import logging
 from fastapi import APIRouter, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 
+from app.api.dashboard.audit import (
+    router as audit_router,
+)
 from app.api.dashboard.budget import router as budget_router
 from app.api.dashboard.ledger import (
     _ledger_blocks_recent,
@@ -39,7 +42,6 @@ from app.api.dashboard.statements import (
 from app.api.dashboard.upload import (
     router as upload_router,
 )
-from app.mcp.cloud_tools import CloudToolError, get_financial_summary
 
 logger = logging.getLogger("app.api.dashboard")
 
@@ -51,6 +53,7 @@ dashboard_api.include_router(budget_router)
 dashboard_api.include_router(statements_router)
 dashboard_api.include_router(ledger_router)
 dashboard_api.include_router(upload_router)
+dashboard_api.include_router(audit_router)
 
 
 def _render_dashboard() -> str:
@@ -113,75 +116,3 @@ async def analyze_question(
         )
 
     return HTMLResponse(content=_render_ledger_html(ledgers=ledgers))
-
-
-@dashboard_api.get(
-    "/status",
-    response_class=HTMLResponse,
-    responses={
-        400: {"description": "Requires HTMX request"},
-    },
-)
-async def get_status(request: Request) -> HTMLResponse:
-    """Return a status HTML fragment for the Local Vault pane."""
-    _require_htmx(request)
-
-    return HTMLResponse(content=env.get_template("status.html").render())
-
-
-def _frontier_audit_error(
-    detail: str, *, error_code: str = "INVALID_GROUP_BY"
-) -> HTMLResponse:
-    """Return the rejected frontier fragment with HTTP 400."""
-    return HTMLResponse(
-        content=env.get_template("frontier_audit_error.html").render(
-            detail=detail,
-            error_code=error_code,
-        ),
-        status_code=status.HTTP_400_BAD_REQUEST,
-    )
-
-
-@dashboard_api.post(
-    "/frontier-audit",
-    response_class=HTMLResponse,
-    responses={
-        400: {"description": "Missing HTMX header or invalid group_by"},
-    },
-)
-async def frontier_audit(
-    request: Request,
-    group_by: str = Form(""),
-) -> HTMLResponse:
-    """Return a Tier-2 aggregate fragment for the frontier audit button.
-
-    The fragment contains integer-cent totals only. Row-level fields are not
-    rendered. Invalid grouping fails loudly.
-    """
-    _require_htmx(request)
-
-    stripped = group_by.strip() if group_by else ""
-    if not stripped:
-        return _frontier_audit_error("group_by must not be empty or whitespace.")
-
-    logger.info(
-        "Dashboard frontier audit requested",
-        extra={"group_by": stripped},
-    )
-
-    try:
-        summary = get_financial_summary(group_by=stripped)
-    except CloudToolError as exc:
-        logger.warning(
-            "Dashboard frontier audit rejected",
-            extra={"group_by": stripped, "error_type": type(exc).__name__},
-        )
-        return _frontier_audit_error(str(exc), error_code="CLOUD_TOOL_ERROR")
-
-    totals = summary["totals"]
-    return HTMLResponse(
-        content=env.get_template("frontier_audit_result.html").render(
-            group_by=summary["group_by_column"],
-            totals=totals,
-        )
-    )

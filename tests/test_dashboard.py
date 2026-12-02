@@ -255,7 +255,7 @@ class TestFrontierAuditButton:
     def test_frontier_audit_renders_integer_cents(
         self, client: TestClient, monkeypatch
     ):
-        from app.api import dashboard as dashboard_mod
+        from app.api.dashboard import audit as audit_mod
 
         def fake_summary(group_by: str, database_url: str | None = None):
             assert group_by == "transaction_category"
@@ -278,7 +278,7 @@ class TestFrontierAuditButton:
                 ],
             }
 
-        monkeypatch.setattr(dashboard_mod, "get_financial_summary", fake_summary)
+        monkeypatch.setattr(audit_mod, "get_financial_summary", fake_summary)
         response = client.post(
             "/api/v1/dashboard/frontier-audit",
             data={"group_by": "transaction_category"},
