@@ -1,15 +1,15 @@
-"""Ledger HTMX surface helpers (blocks, suggest). Routes follow in later slices."""
+"""Ledger HTMX surface helpers and suggest routes (label/ledger routes follow)."""
 
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Form, Request, status
 from fastapi.responses import HTMLResponse
 
-from app.api.dashboard.shared import env
+from app.api.dashboard.shared import _require_htmx, env
 from app.db.connection import get_db_connection
 from app.db.repository import (
     get_canonical_statement,
@@ -28,8 +28,11 @@ from app.spend.categories import (
 )
 from app.spend.suggest import (
     SuggestBatch,
+    accept_suggestion_group,
     load_batch,
     month_scope_counts,
+    reject_suggestion_group,
+    run_suggest,
     statement_scope_counts,
 )
 
@@ -374,3 +377,100 @@ def _reload_suggest_panel(
             vault_skipped_reason=None if vault_up else "jarvis_unavailable",
         )
         return _suggest_context_from_batch(batch, categories=categories)
+
+
+@router.post(
+    "/ledger/suggest/run",
+    response_class=HTMLResponse,
+    responses={400: {"description": "Invalid scope or missing HTMX"}},
+)
+async def post_ledger_suggest_run(
+    request: Request,
+    pie_year: Annotated[str, Form()] = "",
+    pie_month: Annotated[str, Form()] = "",
+    statement_id: Annotated[str, Form()] = "",
+) -> HTMLResponse:
+    """Stage rule (+ optional Vault) suggestions for month or statement scope."""
+    _require_htmx(request)
+    try:
+        stmt = _parse_optional_statement_id(statement_id)
+        year, month = _optional_pie_year_month(pie_year, pie_month)
+        with get_db_connection() as conn:
+            # Q4: prefer statement when dual scope is sent.
+            batch = run_suggest(conn, year=year, month=month, statement_id=stmt)
+            categories = list_spend_categories(conn)
+            ctx = _suggest_context_from_batch(batch, categories=categories)
+    except TokenError as exc:
+        return _suggest_error_response(exc)
+    return HTMLResponse(content=_render_suggest_panel(ctx))
+
+
+@router.post(
+    "/ledger/suggest/accept",
+    response_class=HTMLResponse,
+    responses={400: {"description": "Invalid accept payload or missing HTMX"}},
+)
+async def post_ledger_suggest_accept(
+    request: Request,
+    batch_id: Annotated[str, Form()] = "",
+    group_key: Annotated[str, Form()] = "",
+    slug: Annotated[str, Form()] = "",
+    pie_year: Annotated[str, Form()] = "",
+    pie_month: Annotated[str, Form()] = "",
+    statement_id: Annotated[str, Form()] = "",
+    vault_available: Annotated[str, Form()] = "0",
+) -> HTMLResponse:
+    """Accept one suggestion group; rewrite panel from remaining staging."""
+    _require_htmx(request)
+    try:
+        bid = UUID(batch_id.strip())
+        with get_db_connection() as conn:
+            accept_suggestion_group(
+                conn, batch_id=bid, group_key=group_key.strip(), slug=slug
+            )
+        ctx = _reload_suggest_panel(
+            batch_id=bid,
+            pie_year=pie_year,
+            pie_month=pie_month,
+            statement_id_raw=statement_id,
+            vault_available=vault_available,
+        )
+    except (TokenError, ValueError) as exc:
+        if isinstance(exc, ValueError):
+            return _suggest_error_response(TokenError(f"Invalid batch_id: {exc}"))
+        return _suggest_error_response(exc)
+    return HTMLResponse(content=_render_suggest_panel(ctx))
+
+
+@router.post(
+    "/ledger/suggest/reject",
+    response_class=HTMLResponse,
+    responses={400: {"description": "Invalid reject payload or missing HTMX"}},
+)
+async def post_ledger_suggest_reject(
+    request: Request,
+    batch_id: Annotated[str, Form()] = "",
+    group_key: Annotated[str, Form()] = "",
+    pie_year: Annotated[str, Form()] = "",
+    pie_month: Annotated[str, Form()] = "",
+    statement_id: Annotated[str, Form()] = "",
+    vault_available: Annotated[str, Form()] = "0",
+) -> HTMLResponse:
+    """Reject one suggestion group (staging only)."""
+    _require_htmx(request)
+    try:
+        bid = UUID(batch_id.strip())
+        with get_db_connection() as conn:
+            reject_suggestion_group(conn, batch_id=bid, group_key=group_key.strip())
+        ctx = _reload_suggest_panel(
+            batch_id=bid,
+            pie_year=pie_year,
+            pie_month=pie_month,
+            statement_id_raw=statement_id,
+            vault_available=vault_available,
+        )
+    except (TokenError, ValueError) as exc:
+        if isinstance(exc, ValueError):
+            return _suggest_error_response(TokenError(f"Invalid batch_id: {exc}"))
+        return _suggest_error_response(exc)
+    return HTMLResponse(content=_render_suggest_panel(ctx))
