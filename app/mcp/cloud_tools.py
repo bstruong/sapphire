@@ -56,6 +56,7 @@ _INJECTION_PATTERNS = re.compile(
 _FORBIDDEN_ROW_COLUMNS = frozenset(
     {
         "description",
+        "payee",
         "account_mask",
         "page_text",
         "original_basename",
