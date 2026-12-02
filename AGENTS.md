@@ -68,6 +68,8 @@ Put new work in the existing domain packages — do **not** invent parallel tree
 
 **Dual HTTP trees:** `app/api/` is Vault ingest + HTMX dashboard (`routes.py`, `dashboard/`, `schemas.py`); `app/routers/` is frontier/orchestrator JSON. Both are mounted from `app/api/app.py` — keep that split; do not merge into one MVC-shaped tree.
 
+**Dashboard sync I/O (Bet 5):** Prefer **sync** `def` route handlers when the body is sync psycopg / PDF ingest. Do not run multi-second sync work inside `async def` on the event loop. Read uploads with `UploadFile.file.read()` (not `await upload.read()`). Keep connections inside `with get_db_connection()` and never hold a connection across an `await`. Use `asyncio.to_thread` / `anyio.to_thread` only when the handler must stay async.
+
 **Skip forced Rails:** Do **not** introduce SQLAlchemy/ORM, `TimestampMixin`, Alembic timestamp migrations, `controllers/`/`views/`/`services/` renames, request-scoped `Depends(Session)` as default UoW, or seven REST actions per resource — keep psycopg + ordered `NNNN_*.sql`, domain packages, and action-oriented HTMX routes.
 
 ## Test-Driven Development (TDD) Mandate
