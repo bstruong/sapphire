@@ -9,6 +9,7 @@ from uuid import UUID
 import psycopg
 
 from app.db.statement_reads import (  # noqa: F401 — Bet 8 re-exports
+    _row_to_statement_tuple,
     list_accounts_with_statements,
     list_recent_statements,
     list_statement_history,
