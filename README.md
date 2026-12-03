@@ -1,8 +1,10 @@
-# SAPPHIRE
+# Sapphire
 
 ![CI](https://github.com/bstruong/sapphire/actions/workflows/ci.yml/badge.svg)
 
-**SAPPHIRE** turns bank and card PDF statements into balanced integer-cent ledger records inside a fail-loud Vault (Postgres + FastAPI + HTMX), with zero raw-statement egress to cloud models.
+**Status:** Active.
+
+**Sapphire** turns bank and card PDF statements into balanced integer-cent ledger records inside a fail-loud Vault (Postgres + FastAPI + HTMX), with zero raw-statement egress to cloud models.
 
 **Stack:** Python 3.12, FastAPI, Postgres (psycopg), HTMX/Jinja, pdfplumber, pytest (≥90% coverage gate), optional local OpenAI-compatible inference for Vault-side PII strip.
 
@@ -12,7 +14,7 @@
 
 **CI gate:** PR required checks are lint, format, and coverage ≥90% on touched app paths. Mutation testing runs on Watchtower `main` only and is **not** a PR blocker.
 
-**Interview / hiring demo:** [docs/demo.md](docs/demo.md) (5-minute fail-loud, integer cents, zero-PII egress script).
+**5-minute demo:** [docs/demo.md](docs/demo.md) (fail-loud, integer cents, zero-PII egress script).
 
 ## Architecture
 
@@ -124,6 +126,10 @@ Prefer Traefik ingress or loopback hostPort on the Watchtower node; not a LAN `:
 * **Main (Watchtower):** `.github/workflows/mutation-nightly.yml` runs path-filtered diff on push; `workflow_dispatch` defaults to critical-only; set `full_allowlist=true` for a rare full audit.
 * **Classic score:** `killed / (killed + survived)`. `no_tests` is a separate hard fail.
 * See `AGENTS.md` for full mutation and process rules.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, test gates, and PR expectations.
 
 ## License
 
