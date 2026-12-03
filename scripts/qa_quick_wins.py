@@ -27,7 +27,7 @@ def _fail(name: str, detail: str = "") -> None:
 
 
 def check_readme_quick_start(readme: str) -> None:
-    print("\nP3 — README Quick Start (seed + health)")
+    print("\nP3 - README Quick Start (seed + health)")
     print("-" * 65)
     required = [
         "scripts/seed_dashboard.py",
@@ -43,7 +43,7 @@ def check_readme_quick_start(readme: str) -> None:
 
 
 def check_inference_contract(readme: str) -> None:
-    print("\nA3 — Local inference contract in README")
+    print("\nA3 - Local inference contract in README")
     print("-" * 65)
     for needle in (
         "VaultInferenceClient",
@@ -66,7 +66,7 @@ def check_inference_contract(readme: str) -> None:
 
 
 def check_demo(readme: str) -> None:
-    print("\nF2 — docs/demo.md interview script")
+    print("\nF2 - docs/demo.md 5-minute demo script")
     print("-" * 65)
     demo = ROOT / "docs" / "demo.md"
     if not demo.is_file():
@@ -89,7 +89,7 @@ def check_demo(readme: str) -> None:
 
 
 def check_docker(readme: str) -> None:
-    print("\nF1 — Dockerfile + compose.yaml")
+    print("\nF1 - Dockerfile + compose.yaml")
     print("-" * 65)
     dockerfile = ROOT / "Dockerfile"
     compose = ROOT / "compose.yaml"
@@ -116,7 +116,7 @@ def check_docker(readme: str) -> None:
 
 def main() -> int:
     print("=" * 65)
-    print("  SAPPHIRE Quick Wins QA")
+    print("  Sapphire Quick Wins QA")
     print("=" * 65)
     readme_path = ROOT / "README.md"
     if not readme_path.is_file():
