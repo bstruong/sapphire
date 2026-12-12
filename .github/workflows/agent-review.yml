@@ -1,0 +1,101 @@
+name: Agent Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agent-review:
+    name: Autonomous Agent-to-Agent Invariant Review
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch base branch for LOC gate
+        run: git fetch --no-tags origin "${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+
+      - name: LOC gate (≤150, override with large-change-approved)
+        id: loc
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          set -euo pipefail
+          OVERRIDE=0
+          case ",${LABELS}," in *,large-change-approved,*) OVERRIDE=1 ;; esac
+          if ./scripts/check-diff-size.sh "origin/${{ github.base_ref }}"; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "detail=LOC GATE PASSED" >> "$GITHUB_OUTPUT"
+          elif [[ "$OVERRIDE" == "1" ]]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "detail=LOC GATE WAIVED (large-change-approved)" >> "$GITHUB_OUTPUT"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            echo "detail=LOC GATE FAILED (add large-change-approved to override)" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Execute Autonomous Agent Review & Invariant Scan
+        id: invariants
+        run: |
+          if uv run python scripts/agent_review.py; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+      - name: Post sticky review verdict
+        if: always() && github.event.pull_request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const locOk = '${{ steps.loc.outputs.passed }}' === 'true';
+            const invOk = '${{ steps.invariants.outputs.passed }}' === 'true';
+            const verdict = locOk && invOk ? 'APPROVED' : 'FLAGGED';
+            const marker = '<!-- sapphire-agent-review-sticky -->';
+            const body = [
+              marker,
+              '## Agent Review',
+              '',
+              `Verdict: ${verdict}`,
+              '',
+              `- LOC: ${{ steps.loc.outputs.detail || 'not run' }}`,
+              `- Invariants (scripts/agent_review.py): ${invOk ? 'PASS' : 'FAIL'}`,
+              '',
+              '_Free tooling only (GITHUB_TOKEN + agent_review.py). No paid LLM APIs._',
+            ].join('\n');
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

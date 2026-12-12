@@ -1,0 +1,17 @@
+<div class="card" id="frontier-audit-result">
+    <div class="card-head">
+        <div>
+            <h2>Frontier aggregate audit</h2>
+            <p>Grouped by {{ group_by }}. Totals stored as integer cents; shown as USD.</p>
+        </div>
+        <span class="chip chip-pos">Completed</span>
+    </div>
+    <div class="card-body">
+        <div class="audit-result">
+            <div class="stat"><div class="eyebrow">Transactions</div><div class="v num">{{ totals.total_transactions }}</div></div>
+            <div class="stat"><div class="eyebrow">Deposits</div><div class="v num">{{ totals.total_deposits_cents | usd_cents }}</div></div>
+            <div class="stat"><div class="eyebrow">Purchases</div><div class="v num">{{ totals.total_purchases_cents | usd_cents }}</div></div>
+            <div class="stat"><div class="eyebrow">Withdrawals</div><div class="v num">{{ totals.total_withdrawals_cents | usd_cents }}</div></div>
+        </div>
+    </div>
+</div>

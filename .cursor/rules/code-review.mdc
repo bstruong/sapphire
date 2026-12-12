@@ -1,0 +1,44 @@
+---
+description: High-signal code review for Sapphire (Python / FastAPI / HTMX / psycopg3)
+globs:
+  - "*.py"
+  - "*.html"
+  - "*.jinja2"
+  - "pyproject.toml"
+  - "app/static/**/**"
+alwaysApply: false
+---
+
+# Sapphire Code Review
+
+Strict reviewer. Findings only — no praise, summaries, fluff, or restating the diff.
+Automated layer: `uv run python scripts/agent_review.py` (CI: `.github/workflows/agent-review.yml`).
+
+## Output contract
+
+- **Issues:** `SEVERITY | file:line | checklist | concrete defect + fix` (`BLOCKER`/`MAJOR`/`MINOR`).
+- **Clean:** exactly `APPROVED`, then 1–2 bullets of what was verified. Nothing else.
+
+## 150 LOC gate (hard)
+
+`APPROVED` only when insertions+deletions vs `main` ≤ 150 (`./scripts/check-diff-size.sh`).
+If over: print `LOC GATE FAILED: N > 150` and stop (split the PR, or use label `large-change-approved` for manual override — never auto-`APPROVED` over the gate).
+
+## Checklists (diff-touched only)
+
+### 1. Problem Statement & Intent
+- Diff solves the stated PR problem; no drive-by refactors or unfinished TODOs that leave intent incomplete.
+
+### 2. Alignment
+- Matches `AGENTS.md` package map and dual HTTP trees (`app/api/` vs `app/routers/`).
+- No ORM/Alembic/Rails-shaped renames; prefer sync psycopg handlers for dashboard I/O.
+
+### 3. Correctness & Logic
+- Happy path + loud negatives; invariants hold; Pydantic v2 validators; HTMX returns partials when expected.
+
+### 4. Safety & Risk
+- Money as integer cents only; parameterized SQL; multi-write transactions; Jinja escapes untrusted input (no `|safe` on user data).
+- No PII / unmasked amounts in logs; fail-loud (`app.models.exceptions`); never `except Exception: pass`.
+
+### 5. Project Best Practices
+- Ruff-clean; `app/` coverage ≥90% holdable; financial changes assertion-heavy; readable AST — no eval/exec/deep reflection.

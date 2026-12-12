@@ -1,0 +1,38 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+mutants/
+.mutmut-cache/
+
+# Virtualenvs
+.venv/
+venv/
+env/
+.env
+
+# Financial fixtures/PDF dumps
+*.pdf
+!tests/fixtures/redacted/*.pdf
+tests/fixtures/private/
+dumps/
+data/
+
+# IDEs and OS files
+.vscode/
+.idea/
+.DS_Store
+
+# Agent and Editor Scaffolding (keep local IDE junk out; track review rule only)
+.antigravity/
+.cursor/
+!.cursor/RULES_USAGE.md
+!.cursor/rules/
+!.cursor/rules/code-review.mdc
+.cursorrules
+*.agent.log
+.agent_cache/

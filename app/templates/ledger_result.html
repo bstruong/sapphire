@@ -1,0 +1,104 @@
+<section class="view ledger-result" data-nav="statements">
+    <button type="button" class="btn-link"
+            hx-get="{{ back_href }}"
+            hx-target="#pane-vault-body"
+            hx-swap="innerHTML"><svg class="icon"><use href="#i-back"/></svg>{{ back_label }}</button>
+
+    <header class="page-head">
+        <h1>Vault Ledger</h1>
+        <p>
+            {% if run_id %}
+            <span class="chip chip-pos">canonical_persisted</span> Adapter: {{ adapter_id }}
+            {% else %}
+            <span class="chip chip-accent">latest statements</span>
+            {% endif %}
+            Suggest labels for unlabeled spend — Accept / Reject a handful of payee groups.
+        </p>
+    </header>
+
+    {% include "_ledger_suggest_panel.html" %}
+
+    {% for block in ledgers %}
+    <div class="card">
+        <div class="stmt-head">
+            <span class="avatar av-{{ block.institution | lower }}">{{ block.institution[:1] }}</span>
+            <div>
+                <h2>{{ block.institution }} &middot; {{ block.account_type | human_label }} &middot; {{ block.account_mask }}</h2>
+                <p class="sub period">{{ block.start_date }} &rarr; {{ block.end_date }}
+                    &middot; <span class="chip chip-neutral">{{ block.liquidity_label }}</span></p>
+            </div>
+        </div>
+        <div class="stmt-stats">
+            <div><div class="eyebrow">Opening</div><div class="v num">{{ block.opening_balance_cents | usd_cents }}</div></div>
+            <div><div class="eyebrow">Net change</div><div class="v num">{{ block.net_change_cents | usd_cents }}</div></div>
+            <div><div class="eyebrow">Closing</div><div class="v num">{{ block.closing_balance_cents | usd_cents }}</div></div>
+        </div>
+        <div class="card-flush table-scroll">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Category</th>
+                        <th>Description</th>
+                        <th>Payee</th>
+                        <th>Spend</th>
+                        <th class="amount">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for txn in block.transactions %}
+                    <tr{% if not txn.payee and txn.amount_cents < 0 %} class="opaque-row" id="opaque-ledger-rows"{% endif %}>
+                        <td class="muted num">{{ txn.post_date }}</td>
+                        <td><span class="chip chip-neutral">{{ txn.category | human_label }}</span></td>
+                        <td>{{ txn.description }}</td>
+                        <td class="muted">{% if txn.payee %}{{ txn.payee }}{% else %}—{% endif %}</td>
+                        <td>
+                            <form class="spend-label-form"
+                                  hx-post="/api/v1/dashboard/ledger/label"
+                                  hx-target="#pane-vault-body"
+                                  hx-swap="innerHTML">
+                                <input type="hidden" name="transaction_id" value="{{ txn.transaction_id }}">
+                                <input type="hidden" name="statement_id" value="{{ block.statement_id }}">
+                                <select name="spend_category_slug" class="select"
+                                        aria-label="Spend category for {{ txn.description }}"
+                                        onchange="this.form.requestSubmit()">
+                                    <option value=""{% if not txn.spend_category_slug %} selected{% endif %}>Uncategorized</option>
+                                    {% for cat in block.spend_categories %}
+                                    <option value="{{ cat.slug }}"{% if txn.spend_category_slug == cat.slug %} selected{% endif %}>{{ cat.display_name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </form>
+                        </td>
+                        <td class="amount num{% if txn.amount_cents > 0 %} pos{% endif %}{% if txn.amount_cents < 0 %} neg{% endif %}">{{ txn.amount_cents | usd_cents }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if block.holdings %}
+        <div class="card-flush table-scroll">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Description</th>
+                        <th class="amount">Qty (nanos)</th>
+                        <th class="amount">Market value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for h in block.holdings %}
+                    <tr>
+                        <td class="strong">{{ h.symbol }}</td>
+                        <td>{{ h.description }}</td>
+                        <td class="amount num">{{ h.quantity_nanos }}</td>
+                        <td class="amount num">{{ h.market_value_cents | usd_cents }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+</section>
