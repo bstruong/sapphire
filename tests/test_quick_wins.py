@@ -12,15 +12,15 @@ def test_readme_is_single_entry_for_seed_health_demo_docker() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "scripts/seed_dashboard.py" in readme
     assert "/api/v1/health" in readme
-    assert "docs/demo.md" in readme
+    assert "docs/quickstart.md" in readme
     assert "docker compose" in readme
     assert "VaultInferenceClient" in readme
     assert "qa_watchtower_inference.py" in readme
     assert "fail-soft" in readme
 
 
-def test_demo_md_exists_with_invariants() -> None:
-    body = (ROOT / "docs" / "demo.md").read_text(encoding="utf-8")
+def test_quickstart_md_exists_with_invariants() -> None:
+    body = (ROOT / "docs" / "quickstart.md").read_text(encoding="utf-8")
     assert "integer cents" in body.lower()
     assert "fail-loud" in body.lower()
     assert "zero-pii" in body.lower() or "zero-PII" in body
