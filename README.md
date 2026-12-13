@@ -12,7 +12,7 @@
 
 **CI gate:** PR required checks are lint, format, and coverage ≥90% on touched app paths. Mutation testing runs on Watchtower `main` only and is **not** a PR blocker.
 
-**Interview / hiring demo:** [docs/demo.md](docs/demo.md) (5-minute fail-loud, integer cents, zero-PII egress script).
+**Quickstart:** [docs/quickstart.md](docs/quickstart.md) (fail-loud, integer cents, zero-PII egress walkthrough).
 
 ## Architecture
 

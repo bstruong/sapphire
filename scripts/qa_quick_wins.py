@@ -2,7 +2,7 @@
 """QA Acceptance: Quick Wins (P3 / A3 / F2 / F1).
 
 Verifies README is the single entry point for seed+health, local inference
-contract docs, the 5-minute demo script, and Docker Compose + healthcheck.
+contract docs, the quickstart walkthrough, and Docker Compose + healthcheck.
 
 Usage:
     uv run python scripts/qa_quick_wins.py
@@ -27,7 +27,7 @@ def _fail(name: str, detail: str = "") -> None:
 
 
 def check_readme_quick_start(readme: str) -> None:
-    print("\nP3 — README Quick Start (seed + health)")
+    print("\nP3 - README Quick Start (seed + health)")
     print("-" * 65)
     required = [
         "scripts/seed_dashboard.py",
@@ -43,7 +43,7 @@ def check_readme_quick_start(readme: str) -> None:
 
 
 def check_inference_contract(readme: str) -> None:
-    print("\nA3 — Local inference contract in README")
+    print("\nA3 - Local inference contract in README")
     print("-" * 65)
     for needle in (
         "VaultInferenceClient",
@@ -66,12 +66,12 @@ def check_inference_contract(readme: str) -> None:
 
 
 def check_demo(readme: str) -> None:
-    print("\nF2 — docs/demo.md interview script")
+    print("\nF2 - docs/quickstart.md walkthrough")
     print("-" * 65)
-    demo = ROOT / "docs" / "demo.md"
+    demo = ROOT / "docs" / "quickstart.md"
     if not demo.is_file():
-        _fail("docs/demo.md exists", "missing")
-    _pass("docs/demo.md exists")
+        _fail("docs/quickstart.md exists", "missing")
+    _pass("docs/quickstart.md exists")
     body = demo.read_text(encoding="utf-8")
     for needle in (
         "integer cents",
@@ -81,15 +81,15 @@ def check_demo(readme: str) -> None:
         "/api/v1/health",
     ):
         if needle.lower() not in body.lower():
-            _fail("docs/demo.md covers", needle)
-        _pass("demo covers", needle)
-    if "docs/demo.md" not in readme:
-        _fail("README links docs/demo.md", "missing link")
-    _pass("README links docs/demo.md")
+            _fail("docs/quickstart.md covers", needle)
+        _pass("quickstart covers", needle)
+    if "docs/quickstart.md" not in readme:
+        _fail("README links docs/quickstart.md", "missing link")
+    _pass("README links docs/quickstart.md")
 
 
 def check_docker(readme: str) -> None:
-    print("\nF1 — Dockerfile + compose.yaml")
+    print("\nF1 - Dockerfile + compose.yaml")
     print("-" * 65)
     dockerfile = ROOT / "Dockerfile"
     compose = ROOT / "compose.yaml"
