@@ -8,6 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 CI_YML = ROOT / ".github" / "workflows" / "ci.yml"
+COMPOSE_YML = ROOT / "compose.yaml"
 
 
 @pytest.fixture(scope="module")
@@ -97,10 +98,20 @@ def test_coverage_gate_uses_xdist_without_dropping_cov(ci_text: str) -> None:
     assert "--cov=app" in ci_text
     # Postgres service only on the real pytest job (not the always-green gate).
     assert "name: Pytest + Coverage" in ci_text
-    assert "image: postgres:15" in ci_text
+    assert "image: postgres:16" in ci_text
+    assert "image: postgres:15" not in ci_text
 
 
 def test_postgres_not_required_on_docs_only_gate(ci_text: str) -> None:
     gate = ci_text.split("name: Test Coverage Gate", 1)[1]
+    assert "image: postgres:16" not in gate.split("name:", 1)[0]
     assert "image: postgres:15" not in gate.split("name:", 1)[0]
     assert "if: always()" in ci_text
+
+
+def test_compose_uses_postgres_16() -> None:
+    if not COMPOSE_YML.is_file():
+        pytest.skip("compose.yaml missing (not a full repo checkout)")
+    compose_text = COMPOSE_YML.read_text(encoding="utf-8")
+    assert "image: postgres:16" in compose_text
+    assert "image: postgres:15" not in compose_text
