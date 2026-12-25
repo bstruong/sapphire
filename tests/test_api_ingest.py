@@ -86,6 +86,33 @@ class TestHealthEndpoint:
         assert payload["database"] == "connected"
         assert payload["registered_adapters_count"] >= 4
         assert payload["version"] == "0.1.0"
+        live = client.get("/api/v1/live")
+        assert live.status_code == 200
+        assert live.json()["status"] == "ok"
+
+    def test_health_check_fails_closed_when_db_unreachable(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _db_down() -> None:
+            raise psycopg.OperationalError("connection refused")
+
+        monkeypatch.setattr("app.api.routes.get_db_connection", _db_down)
+        response = client.get("/api/v1/health")
+        assert response.status_code == 503
+        payload = response.json()
+        assert payload["status"] == "degraded"
+        assert payload["database"] == "error"
+
+    def test_liveness_stays_ok_when_db_unreachable(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _db_down() -> None:
+            raise psycopg.OperationalError("connection refused")
+
+        monkeypatch.setattr("app.api.routes.get_db_connection", _db_down)
+        response = client.get("/api/v1/live")
+        assert response.status_code == 200
+        assert response.json()["status"] == "ok"
 
 
 class TestDepositoryIngestRoundtrip:

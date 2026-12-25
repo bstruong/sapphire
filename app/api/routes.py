@@ -39,9 +39,24 @@ logger = logging.getLogger("app.api.ingest")
 router = APIRouter(prefix="/api/v1")
 
 
-@router.get("/health", response_model=HealthResponse)
-def health_check() -> HealthResponse:
-    """Return system health status and database connectivity."""
+@router.get("/live")
+def liveness_check() -> dict[str, str]:
+    """Return process liveness. Does not probe Postgres."""
+    return {"status": "ok"}
+
+
+@router.get(
+    "/health",
+    response_model=HealthResponse,
+    responses={
+        503: {
+            "model": HealthResponse,
+            "description": "Database unreachable",
+        }
+    },
+)
+def health_check() -> HealthResponse | JSONResponse:
+    """Return readiness: HTTP 200 when Postgres answers, else HTTP 503."""
     db_status = "connected"
     try:
         with get_db_connection() as conn, conn.cursor() as cur:
@@ -51,12 +66,18 @@ def health_check() -> HealthResponse:
         db_status = "error"
 
     registry = get_default_registry()
-    return HealthResponse(
+    body = HealthResponse(
         status="ok" if db_status == "connected" else "degraded",
         database=db_status,
         registered_adapters_count=len(registry.list_adapters()),
         version="0.1.0",
     )
+    if db_status != "connected":
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=body.model_dump(),
+        )
+    return body
 
 
 @router.post(
