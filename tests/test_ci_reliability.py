@@ -80,7 +80,7 @@ def test_mutmut_cache_key_omits_github_sha(mutation_text: str) -> None:
 
 
 def test_mutation_uses_host_postgres_circuit_breaker(mutation_text: str) -> None:
-    """DinD postgres:15 whiteout on Watchtower — no Actions service containers."""
+    """DinD postgres:16 whiteout on Watchtower: no Actions service containers."""
     assert re.search(r"(?m)^\s+services:\s*$", mutation_text) is None
     assert "image: postgres:" not in mutation_text
     assert "54329/sapphire_test" in mutation_text

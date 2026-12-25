@@ -119,7 +119,9 @@ def test_path_aware_e2e_skip(ci: str) -> None:
     )
     assert_condition(
         "Real pytest job is named Pytest + Coverage (Postgres lives there)",
-        "name: Pytest + Coverage" in ci and "image: postgres:15" in ci,
+        "name: Pytest + Coverage" in ci
+        and "image: postgres:16" in ci
+        and "image: postgres:15" not in ci,
     )
 
 
