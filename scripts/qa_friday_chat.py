@@ -16,7 +16,7 @@ class Report:
 
 
 if __name__ == "__main__":
-    print("QA: FRIDAY chat, offline synthetic inference: answers and rejections")
+    print("QA: FRIDAY chat and ledger aggregates, offline synthetic inference")
     report = Report()
     code = pytest.main(["-q", "tests/test_dashboard_friday.py"], plugins=[report])
     sys.exit(1 if code or report.failed else 0)
