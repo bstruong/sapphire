@@ -22,6 +22,7 @@ from app.api.dashboard.audit import (
     router as audit_router,
 )
 from app.api.dashboard.budget import router as budget_router
+from app.api.dashboard.friday import router as friday_router
 from app.api.dashboard.ledger import (
     router as ledger_router,
 )
@@ -50,6 +51,7 @@ dashboard_api.include_router(statements_router)
 dashboard_api.include_router(ledger_router)
 dashboard_api.include_router(upload_router)
 dashboard_api.include_router(audit_router)
+dashboard_api.include_router(friday_router)
 
 
 def _render_dashboard() -> str:
