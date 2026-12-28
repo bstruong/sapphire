@@ -1,3 +1,4 @@
+import datetime
 import json
 import logging
 from unittest.mock import patch
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.api.app import create_app
 from app.core.inference import VaultInferenceClient
 from app.models.exceptions import InferenceConnectionError
+from tests.test_spend_category_pie import _seed_month
 
 URL = "/api/v1/dashboard/friday"
 
@@ -113,3 +115,49 @@ def test_empty_database_supplies_zero_totals(model, db_conn):
         "total_purchases_cents": 0,
         "total_withdrawals_cents": 0,
     }
+
+
+def test_query_filters_and_spend_breakdown(model, db_conn, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    for value in ("2026/01/01", "2026-02-30", "20260131"):
+        assert ask({"question": "q", "start_date": value}).status_code == 400
+    inverted = {"question": "q", "start_date": "2026-01-31", "end_date": "2026-01-01"}
+    assert ask(inverted).status_code == 400
+    assert ask({"question": "q", "group_by": "account_id"}).status_code == 400
+    model.assert_not_called()
+    _seed_month(
+        db_conn,
+        sha="c1" * 32,
+        post_date=datetime.date(2026, 1, 15),
+        rows=[(5000, None), (-1200, "groceries"), (-300, None)],
+    )
+    day = {"question": "q", "start_date": "2026-01-15", "end_date": "2026-01-15"}
+    assert ask(day).status_code == 200
+    sent = json.loads(model.call_args.args[1][1]["content"])
+    assert sent["start_date"] == "2026-01-15" and sent["end_date"] == "2026-01-15"
+    assert sent["aggregates"] == {
+        "total_transactions": 3,
+        "total_deposits_cents": 5000,
+        "total_purchases_cents": 0,
+        "total_withdrawals_cents": -1500,
+    }
+    nxt = {**day, "start_date": "2026-01-16", "end_date": "2026-01-16"}
+    assert ask(nxt).status_code == 200
+    sent = json.loads(model.call_args.args[1][1]["content"])
+    assert sent["aggregates"]["total_transactions"] == 0
+    assert ask({"question": "q", "start_date": "2026-01-15"}).status_code == 200
+    sent = json.loads(model.call_args.args[1][1]["content"])
+    assert sent["aggregates"]["total_transactions"] == 3 and "end_date" not in sent
+    grouped = {**day, "group_by": "spend_category"}
+    assert ask(grouped).status_code == 200
+    sent = json.loads(model.call_args.args[1][1]["content"])
+    by_slug = {row["slug"]: row["spend_cents"] for row in sent["spend_categories"]}
+    assert by_slug == {"groceries": 1200, "uncategorized": 300}
+    assert all(type(v) is int for v in by_slug.values())
+    logs = str([r.__dict__ for r in caplog.records if r.name.endswith(".friday")])
+    assert "1200" not in logs and "SYNTHETIC" not in logs
+    monkeypatch.setattr(
+        "app.api.dashboard.friday.get_connection",
+        lambda *_a, **_k: (_ for _ in ()).throw(psycopg.OperationalError("x")),
+    )
+    assert ask({"question": "q", "start_date": "2026-01-01"}).status_code == 503
